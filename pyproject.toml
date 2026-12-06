@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fid-to-image"
+version = "0.1.0"
+description = "Teaching simulations from a free-induction decay toward an image."
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [{name = "Zijian Gao"}]
+dependencies = [
+  "MRzeroCore==1.6.1",
+  "numpy==2.5.5",
+  "pypulseq==1.5.0.post2",
+  "matplotlib==3.11.2",
+  "scipy==1.18.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["fid_to_image*"]
