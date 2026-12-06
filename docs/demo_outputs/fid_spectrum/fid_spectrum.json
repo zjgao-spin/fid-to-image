@@ -1,0 +1,182 @@
+{
+  "method": "multi_isochromat_pulse_acquire_mrzero_fft",
+  "scope": "Multi-isochromat pulse-acquire FID and FFT spectrum. ADC means sampled signal points, not a diffusion coefficient. No spatial encoding, no reconstruction, and no quantitative fit.",
+  "claim": "Plotted time curves are MRzero isochromat_sim ADC samples from a pypulseq pulse-acquire sequence; plotted spectra are NumPy FFTs of those samples. Analytical singlets are a check only and are not drawn.",
+  "title_zh": "\u81ea\u7531\u611f\u5e94\u8870\u51cf\u91cc\u7684\u9891\u7387\uff1a\u91c7\u6837\u3001\u6df7\u53e0\u548c\u5316\u5b66\u4f4d\u79fb",
+  "cho_omission": "Choline (~3.22 ppm) is omitted: at 3 T, Cr\u2013Cho are too close for a clean teaching multiplet and would look like a fake clinical brain spectrum.",
+  "seed": 42,
+  "packages": {
+    "MRzeroCore": "1.6.1",
+    "pypulseq": "1.5.0.post2",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu"
+  },
+  "simulation": {
+    "engine": "MRzeroCore.isochromat_sim",
+    "B0_tesla": 3.0,
+    "gamma_bar_1H_Hz_per_T": 42576000.0,
+    "f0_Hz": 127728000.0,
+    "water_ppm": 4.7,
+    "spin_count": 1,
+    "T2dash_s": 1000000.0,
+    "perfect_spoiling": false,
+    "noise": "none",
+    "samples_onres": 1,
+    "backend": "pulseq_rs",
+    "peaks": [
+      {
+        "name": "water",
+        "ppm": 4.7,
+        "chemical_shift_hz": 0.0,
+        "mrzero_B0_Hz": -0.0,
+        "fft_peak_hz_expected": 0.0,
+        "PD": 1.0,
+        "T1_s": 1.0,
+        "T2_s": 0.15,
+        "note": "Prescribed PD and T2."
+      },
+      {
+        "name": "lipid_CH2",
+        "ppm": 1.3,
+        "chemical_shift_hz": -434.2752000000001,
+        "mrzero_B0_Hz": 434.2752000000001,
+        "fft_peak_hz_expected": -434.2752000000001,
+        "PD": 0.25,
+        "T1_s": 1.0,
+        "T2_s": 0.08,
+        "note": "Prescribed PD and T2."
+      },
+      {
+        "name": "NAA",
+        "ppm": 2.01,
+        "chemical_shift_hz": -343.58832000000007,
+        "mrzero_B0_Hz": 343.58832000000007,
+        "fft_peak_hz_expected": -343.58832000000007,
+        "PD": 0.12,
+        "T1_s": 1.0,
+        "T2_s": 0.2,
+        "note": "Prescribed PD and T2."
+      },
+      {
+        "name": "Cr",
+        "ppm": 3.03,
+        "chemical_shift_hz": -213.30576000000005,
+        "mrzero_B0_Hz": 213.30576000000005,
+        "fft_peak_hz_expected": -213.30576000000005,
+        "PD": 0.08,
+        "T1_s": 1.0,
+        "T2_s": 0.15,
+        "note": "Prescribed PD and T2."
+      }
+    ],
+    "T1_note": "T1=1.0 s is a placeholder; each excitation starts from thermal equilibrium (no steady state)."
+  },
+  "fft": {
+    "dwell_s": 0.0005000000237487257,
+    "spectral_width_hz": 1999.999905005102,
+    "nyquist_hz": 999.999952502551,
+    "freq_resolution_hz": 3.90625,
+    "time_origin": "MRzero instantaneous RF center (samples_onres=1)",
+    "phase_correction": "none",
+    "apodization": "none",
+    "zero_filling": "none",
+    "peak_convention": "FFT peak of exp(-i 2\u03c0 B0 t) is at -B0_Hz on the fftfreq axis. MRzero B0 is set to -chemical_shift_hz so the line appears at the chemical-shift offset from water."
+  },
+  "set_a": {
+    "builder": "fid_to_image.sequences.free_induction_decay",
+    "dwell_s": 0.0005000000237487257,
+    "n_adc": 512,
+    "adc_duration_s": 0.256,
+    "acq_delay_s": 0.0,
+    "flip_deg": 90.0,
+    "max_abs_model_error": 4.77362622272659e-05,
+    "blocks": {
+      "n_blocks": 2,
+      "n_rf": 1,
+      "n_adc_blocks": 1,
+      "n_gradient_blocks": 0
+    }
+  },
+  "sw_compare": [
+    {
+      "label": "SW = \u00b11000 Hz",
+      "dwell_s": 0.0005000000237487257,
+      "n_adc": 512,
+      "nyquist_hz": 1000.0
+    },
+    {
+      "label": "SW = \u00b1500 Hz",
+      "dwell_s": 0.0010000000474974513,
+      "n_adc": 256,
+      "nyquist_hz": 500.0
+    },
+    {
+      "label": "SW = \u00b1250 Hz (aliasing)",
+      "dwell_s": 0.0020000000949949026,
+      "n_adc": 128,
+      "nyquist_hz": 250.0
+    }
+  ],
+  "acq_delays_s": [
+    0.0005,
+    0.005,
+    0.02
+  ],
+  "acq_delay_note": "Acquisition delay after a 90\u00b0-only pulse. Not TE.",
+  "flip_angles_deg": [
+    30.0,
+    60.0,
+    90.0
+  ],
+  "spin_echo": {
+    "tes_s": [
+      0.02,
+      0.04,
+      0.08
+    ],
+    "tau_definition": "TE=2\u03c4; \u03c4 is 90-center\u2192180-center and 180-center\u2192ADC-mid",
+    "builder": "pulse_acquire_spin_echo",
+    "n_adc": 64,
+    "adc_duration_s": 0.008,
+    "echo_magnitudes": [
+      1.2449829614826529,
+      1.0741874021317397,
+      0.8039695342280431
+    ],
+    "pypulseq_te_checks": [
+      {
+        "t_excitation_s": 0.0002,
+        "t_refocusing_s": 0.0102,
+        "t_adc_mid_s": 0.0202,
+        "te_s": 0.02,
+        "tau_ex_ref_s": 0.01,
+        "tau_ref_adc_s": 0.009999999999999998
+      },
+      {
+        "t_excitation_s": 0.0002,
+        "t_refocusing_s": 0.020200000000000003,
+        "t_adc_mid_s": 0.0402,
+        "te_s": 0.04,
+        "tau_ex_ref_s": 0.020000000000000004,
+        "tau_ref_adc_s": 0.019999999999999997
+      },
+      {
+        "t_excitation_s": 0.0002,
+        "t_refocusing_s": 0.04020000000000001,
+        "t_adc_mid_s": 0.08020000000000001,
+        "te_s": 0.08,
+        "tau_ex_ref_s": 0.04000000000000001,
+        "tau_ref_adc_s": 0.04
+      }
+    ]
+  },
+  "figures": [
+    "fid_time_multipeak_setA.png",
+    "fid_spectrum_setA.png",
+    "fid_spectrum_sw_compare.png",
+    "fid_spectrum_acqdelay.png",
+    "fid_spectrum_flipangle.png",
+    "fid_spectrum_spin_echo.png"
+  ],
+  "parameters_note": "PD and T2 are the prescribed values in the peak table."
+}

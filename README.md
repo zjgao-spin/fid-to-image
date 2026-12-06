@@ -1,1 +1,68 @@
 # fid-to-image
+
+Teaching simulations that start from a free-induction decay and move toward an image. This demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle. It does not include spatial encoding.
+
+The sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
+
+## Run
+
+Python 3.12. Install the CPU build of PyTorch first so pip does not pull the CUDA wheel, then the remaining pins:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install "torch==2.15.0+cpu" --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+python scripts/run_fid_spectrum_demo.py --seed 42
+```
+
+Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
+
+```bash
+pip install pytest
+pytest tests/ -q
+```
+
+## Field and peaks
+
+B0 = 3.0 T, γ/(2π) = 42.576 MHz/T, f0 = 127.728 MHz. Water at 4.70 ppm is 0 Hz.
+
+| Peak | ppm | Δf (Hz) | PD | T2 (ms) |
+|------|-----|---------|----|---------|
+| water | 4.70 | 0 | 1.00 | 150 |
+| lipid –CH₂ | 1.30 | −434.3 | 0.25 | 80 |
+| NAA | 2.01 | −343.6 | 0.12 | 200 |
+| Cr | 3.03 | −213.3 | 0.08 | 150 |
+
+Choline (~3.22 ppm) is omitted. At 3 T, Cr and Cho are only about 24 Hz apart and would look like a fake clinical brain spectrum.
+
+PD and T2 in the table are the values used by the simulation.
+
+## Frequency axis
+
+MRzero's per-isochromat `B0` is an off-resonance in Hz, not tesla. The FFT uses `exp(−i 2π B0 t)`, which peaks at −B0 on `fftfreq`. Each isochromat's MRzero `B0` is set to `−Δf`, so the line appears at the chemical-shift offset from water. The axis is not flipped to match a scanner display. ppm→Hz uses the 3.0 T field above. Default spectra have no apodization and no zero-filling.
+
+## Figures
+
+Set A uses dwell 0.5 ms, N = 512, Tacq = 256 ms, SW = ±1000 Hz.
+
+- F1 `fid_time_multipeak_setA.png` — real, imaginary, and magnitude FID
+- F2 `fid_spectrum_setA.png` — FFT of that FID
+- F3 `fid_spectrum_sw_compare.png` — SW ±1000 / ±500 / ±250 Hz on a shared ±1000 Hz axis. At ±250 Hz, lipid aliases from −434.3 Hz to +65.7 Hz and NAA from −343.6 Hz to +156.4 Hz
+- F4 `fid_spectrum_acqdelay.png` — acquisition delay 0.5 / 5 / 20 ms after a 90°-only pulse. This interval is not TE. Real and imaginary parts are uncorrected phase; the magnitude changes much less. Y-axis scales are not shared
+- F5 `fid_spectrum_flipangle.png` — flip 30 / 60 / 90° from thermal equilibrium. Peak height scales with sin α
+- F6 `fid_spectrum_spin_echo.png` — spin echo at TE = 2τ = 20 / 40 / 80 ms, with both the 90° and the 180° pulse. The ADC window is short (n_adc = 64, 8 ms) so TE = 20 ms can be centered. Metabolite peaks are less resolved than set A
+
+Notes on the builders and the simulation limits are in [docs/fid-spectrum.md](docs/fid-spectrum.md).
+
+## References
+
+- Pulseq: Layton et al., Magnetic Resonance in Medicine, 2017. https://doi.org/10.1002/mrm.26235
+- PyPulseq: Ravi et al., Journal of Open Source Software, 2019. https://doi.org/10.21105/joss.01725
+- MRzero: Loktyushin et al., Magnetic Resonance in Medicine, 2021. https://doi.org/10.1002/mrm.28727
+
+## License
+
+This repository is MIT. See [LICENSE](LICENSE).
+
+The MRzero-Core dependency is AGPL-3.0. Using or distributing this demo together with MRzero-Core is subject to that license.

@@ -1,0 +1,9 @@
+# Pinned to the reviewed FID-spectrum run (Python 3.12, CPU).
+# Install the CPU torch wheel before this file so pip does not replace it
+# with the CUDA build of torch (MRzeroCore depends on torch):
+#   pip install "torch==2.15.0+cpu" --index-url https://download.pytorch.org/whl/cpu
+MRzeroCore==1.6.1
+numpy==2.5.5
+pypulseq==1.5.0.post2
+matplotlib==3.11.2
+scipy==1.18.1
