@@ -40,3 +40,6 @@ jobs:
 
       - name: Run the spectrum demo
         run: python scripts/run_fid_spectrum_demo.py --seed 42 --out /tmp/fid_spectrum_ci
+
+      - name: Run the frequency-encoding demo
+        run: python scripts/run_frequency_encoding_demo.py --seed 42 --out /tmp/frequency_encoding_ci

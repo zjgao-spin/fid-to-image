@@ -190,3 +190,180 @@ def pulse_acquire_spin_echo(
     seq.add_block(pp.make_delay(d2))
     seq.add_block(adc)
     return seq
+
+
+def frequency_encode_readout(
+    *,
+    n_adc: int = 128,
+    dwell_s: float = 20e-6,
+    fov_m: float = 0.16,
+    readout_sign: float = -1.0,
+    flip_deg: float = 90.0,
+    rf_duration: float = 200e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """90° hard pulse, readout prephaser, then a readout plateau with the ADC.
+
+    The prephaser has the opposite sign to the plateau and half the plateau's
+    area, so the echo (k_x = 0) sits at the middle of the ADC window. That
+    interval is only there to center k-space. It is not an echo time: there
+    is no 180°.
+
+    ``readout_sign`` is the plateau polarity. The teaching demo uses −1 so a
+    rod at positive x peaks at positive ``fftfreq``. ``|G|`` is
+    ``BW / (γ/(2π) · FOV)`` with ``BW = 1/dwell``. No slice-select and no
+    phase-encode.
+    """
+    if int(n_adc) < 2:
+        raise ValueError(f"n_adc must be at least 2, got {n_adc}")
+    if float(dwell_s) <= 0 or float(fov_m) <= 0 or float(rf_duration) <= 0:
+        raise ValueError("dwell_s, fov_m, and rf_duration must be positive")
+    if abs(abs(float(readout_sign)) - 1.0) > 1e-12:
+        raise ValueError(f"readout_sign must be +1 or -1, got {readout_sign}")
+    n_adc = int(n_adc)
+    dwell_s = float(dwell_s)
+    fov_m = float(fov_m)
+    gamma_hz_per_t = float(gamma_hz_per_t)
+    bandwidth_hz = 1.0 / dwell_s
+    g_abs = bandwidth_hz / (gamma_hz_per_t * fov_m)
+    amplitude = float(readout_sign) * gamma_hz_per_t * g_abs
+
+    system = pp.Opts(
+        max_grad=30,
+        grad_unit="mT/m",
+        max_slew=130,
+        slew_unit="T/m/s",
+        rf_dead_time=100e-6,
+        adc_dead_time=20e-6,
+        rf_raster_time=10e-6,
+        grad_raster_time=10e-6,
+        B0=float(b0_tesla),
+    )
+    if abs(float(system.gamma) - gamma_hz_per_t) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    if abs(amplitude) >= float(system.max_grad):
+        raise RuntimeError(
+            f"readout amplitude {amplitude} Hz/m exceeds max_grad {system.max_grad}"
+        )
+
+    flat_time = dwell_s * n_adc
+    gx = pp.make_trapezoid(
+        channel="x",
+        amplitude=amplitude,
+        flat_time=flat_time,
+        system=system,
+    )
+    if abs(float(gx.flat_time) - flat_time) > 1e-12:
+        raise RuntimeError(
+            f"readout flat time {gx.flat_time} s does not equal N·dwell = {flat_time} s"
+        )
+    if abs(float(gx.amplitude) - amplitude) > 1e-6 * abs(amplitude):
+        raise RuntimeError(
+            f"readout amplitude {gx.amplitude} Hz/m drifted from {amplitude} Hz/m"
+        )
+
+    # Same |amplitude| as the plateau, with a flat time that makes the area
+    # exactly half. The rise matches, so the prephaser is shorter, not stronger.
+    raster = float(system.grad_raster_time)
+    flat_pre = 0.5 * float(gx.flat_time) - 0.5 * float(gx.rise_time)
+    flat_pre = round(flat_pre / raster) * raster
+    if flat_pre < raster:
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            area=-float(gx.area) / 2.0,
+            system=system,
+        )
+    else:
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            amplitude=-float(gx.amplitude),
+            flat_time=flat_pre,
+            system=system,
+        )
+    area_err = abs(float(gx_pre.area) + 0.5 * float(gx.area))
+    if area_err > 1e-6 * abs(float(gx.area)):
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            area=-float(gx.area) / 2.0,
+            system=system,
+        )
+        area_err = abs(float(gx_pre.area) + 0.5 * float(gx.area))
+    if area_err > 1e-6 * abs(float(gx.area)):
+        raise RuntimeError(
+            f"prephaser area {gx_pre.area} is not half the readout area {gx.area}"
+        )
+    if float(gx_pre.amplitude) * float(gx.amplitude) >= 0:
+        raise RuntimeError("prephaser and readout must have opposite signs")
+
+    adc = pp.make_adc(
+        num_samples=n_adc,
+        dwell=dwell_s,
+        delay=float(gx.rise_time),
+        system=system,
+    )
+    if abs(float(adc.delay) - float(gx.rise_time)) > 1e-12:
+        raise RuntimeError(
+            f"ADC delay {adc.delay} s left the readout rise {gx.rise_time} s, "
+            "so the samples would not sit on the plateau"
+        )
+    if abs(float(adc.dwell) * n_adc - float(gx.flat_time)) > 1e-9:
+        raise RuntimeError("ADC window does not equal the readout flat time")
+
+    rf = pp.make_block_pulse(
+        np.deg2rad(flip_deg),
+        system=system,
+        duration=float(rf_duration),
+        delay=system.rf_dead_time,
+        use="excitation",
+    )
+    seq = pp.Sequence(system)
+    seq.add_block(rf)
+    seq.add_block(gx_pre)
+    seq.add_block(gx, adc)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"frequency-encoding timing failed: {timing_errors[:3]}")
+
+    kspace = seq.calculate_kspace(output_as_dict=True)
+    kx = np.asarray(kspace["k_traj_adc"][0], dtype=np.float64).reshape(-1)
+    if kx.size != n_adc:
+        raise RuntimeError(f"expected {n_adc} k-space samples, got {kx.size}")
+    kx_center = 0.5 * (float(kx[n_adc // 2 - 1]) + float(kx[n_adc // 2]))
+    if abs(kx_center) > 1e-3:
+        raise RuntimeError(f"k-space is not centered at mid-ADC (k_x={kx_center} 1/m)")
+
+    meta = {
+        "n_adc": n_adc,
+        "dwell_s": dwell_s,
+        "fov_m": fov_m,
+        "bandwidth_hz": bandwidth_hz,
+        "pixel_bandwidth_hz": bandwidth_hz / n_adc,
+        "delta_x_m": fov_m / n_adc,
+        "g_abs_T_per_m": g_abs,
+        "g_abs_mT_per_m": g_abs * 1e3,
+        "readout_sign": float(readout_sign),
+        "readout_amplitude_Hz_per_m": float(gx.amplitude),
+        "readout_area_per_m": float(gx.area),
+        "readout_rise_s": float(gx.rise_time),
+        "readout_flat_s": float(gx.flat_time),
+        "readout_fall_s": float(gx.fall_time),
+        "prephaser_amplitude_Hz_per_m": float(gx_pre.amplitude),
+        "prephaser_area_per_m": float(gx_pre.area),
+        "prephaser_rise_s": float(gx_pre.rise_time),
+        "prephaser_flat_s": float(gx_pre.flat_time),
+        "prephaser_fall_s": float(gx_pre.fall_time),
+        "rf_duration_s": float(rf.shape_dur),
+        "rf_delay_s": float(rf.delay),
+        "rf_flip_deg": float(flip_deg),
+        "adc_delay_s": float(adc.delay),
+        "kx_adc_first_per_m": float(kx[0]),
+        "kx_adc_last_per_m": float(kx[-1]),
+        "kx_mid_adc_per_m": kx_center,
+        "gamma_hz_per_t": gamma_hz_per_t,
+        "b0_tesla": float(b0_tesla),
+        "timing_ok": True,
+    }
+    return seq, meta
