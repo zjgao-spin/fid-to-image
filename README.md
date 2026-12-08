@@ -1,8 +1,8 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. This demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle. It does not include spatial encoding.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing.
 
-The sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
+In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
 ## Run
 
@@ -14,9 +14,12 @@ source .venv/bin/activate
 pip install "torch==2.15.0+cpu" --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 python scripts/run_fid_spectrum_demo.py --seed 42
+python scripts/run_frequency_encoding_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `frequency_encoding.json` are written to `docs/demo_outputs/frequency_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -54,6 +57,18 @@ Set A uses dwell 0.5 ms, N = 512, Tacq = 256 ms, SW = ±1000 Hz.
 - F6 `fid_spectrum_spin_echo.png` — spin echo at TE = 2τ = 20 / 40 / 80 ms, with both the 90° and the 180° pulse. The ADC window is short (n_adc = 64, 8 ms) so TE = 20 ms can be centered. Metabolite peaks are less resolved than set A
 
 Notes on the builders and the simulation limits are in [docs/fid-spectrum.md](docs/fid-spectrum.md).
+
+## Frequency encoding
+
+Same field as the FID demo. Every rod is water at 4.70 ppm = 0 Hz. A 90° hard pulse is followed by a readout prephaser and a readout plateau. The prephaser centers the echo in the ADC window. The main acquisition uses FOV = 16 cm, N = 128, dwell = 20 µs (pixel bandwidth 390.625 Hz/pixel). Doubling the dwell to 40 µs keeps the same gradient and halves the FOV to 8 cm.
+
+- F1 `frequency_encoding_sequence.png` — RF, readout prephaser, readout plateau, ADC, and k_x(t)
+- F2 `frequency_encoding_freq_to_position.png` — f = (γ/2π)|G| x, prescribed rods and the 16 cm projection
+- F3 `frequency_encoding_kspace.png` — 1D k-space and the FFT projection, rods at −4, 0, and +3 cm
+- F4 `frequency_encoding_fov_pixel_bw.png` — same |G|, dwell 20 µs (FOV 16 cm, 390.625 Hz/pixel) and 40 µs (FOV 8 cm, 195.3125 Hz/pixel). A rod at +6.0 cm wraps to −2.0 cm
+- F5 `frequency_encoding_spatial_alias.png` — a rod at +10.0 cm appears at −6.0 cm
+
+Notes on the gradient sign, the FOV formula, and how this wrap compares with spectral aliasing are in [docs/frequency-encoding.md](docs/frequency-encoding.md).
 
 ## References
 
