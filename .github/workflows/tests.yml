@@ -43,3 +43,6 @@ jobs:
 
       - name: Run the frequency-encoding demo
         run: python scripts/run_frequency_encoding_demo.py --seed 42 --out /tmp/frequency_encoding_ci
+
+      - name: Run the chemical-shift displacement demo
+        run: python scripts/run_chemical_shift_displacement_demo.py --seed 42 --out /tmp/chemical_shift_ci
