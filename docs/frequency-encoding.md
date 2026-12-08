@@ -65,4 +65,4 @@ Outputs under `docs/demo_outputs/frequency_encoding/`:
 
 ## Limits
 
-`samples_onres=1` imports the hard pulse as one instantaneous rotation at the pulse center. `spin_count=1` and T2′ = 1e6 s put one isochromat at each rod, with no intravoxel dephasing. There is no slice profile, no phase-encode, no 180°, and no chemical-shift displacement.
+`samples_onres=1` imports the hard pulse as one instantaneous rotation at the pulse center. `spin_count=1` and T2′ = 1e6 s put one isochromat at each rod, with no intravoxel dephasing. There is no slice profile, no phase-encode, and no 180°. Every rod in this demo is water. Lipid displaced along this readout is in [chemical-shift displacement](chemical-shift-displacement.md).

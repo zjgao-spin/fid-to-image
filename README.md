@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -15,11 +15,14 @@ pip install "torch==2.15.0+cpu" --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 python scripts/run_fid_spectrum_demo.py --seed 42
 python scripts/run_frequency_encoding_demo.py --seed 42
+python scripts/run_chemical_shift_displacement_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `frequency_encoding.json` are written to `docs/demo_outputs/frequency_encoding/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `chemical_shift_displacement.json` are written to `docs/demo_outputs/chemical_shift_displacement/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -69,6 +72,18 @@ Same field as the FID demo. Every rod is water at 4.70 ppm = 0 Hz. A 90° hard p
 - F5 `frequency_encoding_spatial_alias.png` — a rod at +10.0 cm appears at −6.0 cm
 
 Notes on the gradient sign, the FOV formula, and how this wrap compares with spectral aliasing are in [docs/frequency-encoding.md](docs/frequency-encoding.md).
+
+## Chemical-shift displacement
+
+Same field and the same readout as the frequency-encoding demo. Water (4.70 ppm = 0 Hz) and lipid –CH₂ (1.30 ppm, Δf = −434.2752 Hz) share a prescribed x. The plateau is Gx = −|G|, and each isochromat's MRzero B0 is −Δf, so the reconstructed position is x = x_true + Δf / ((γ/2π)|G|). Lipid Δf is negative, so the lipid peak lies toward −x.
+
+The main acquisition uses FOV = 16 cm, dwell = 90 µs, N = 128 (|G| = 1.6311 mT/m, pixel bandwidth 86.806 Hz/pixel). Lipid is reconstructed 5 pixels, −0.625 cm, from the water peak at the same x. Doubling N to 256 at the same dwell and the same FOV keeps |G| and that shift in cm, and doubles the shift to 10 pixels.
+
+- F1 `chemical_shift_sequence.png` — RF, readout prephaser, readout plateau, ADC, and k_x(t)
+- F2 `chemical_shift_projection.png` — water and lipid at 0.0 cm and at +3.0 cm
+- F3 `chemical_shift_pixel_bw.png` — N = 128 and N = 256, same |G|. The centimetre shift is unchanged; the pixel count doubles
+
+The prephaser centers k-space in the ADC window. That interval is not an echo time. Notes on the sign, the two formulas, and the 10 µm peak check are in [docs/chemical-shift-displacement.md](docs/chemical-shift-displacement.md).
 
 ## References
 

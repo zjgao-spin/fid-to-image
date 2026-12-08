@@ -214,6 +214,10 @@ def frequency_encode_readout(
     rod at positive x peaks at positive ``fftfreq``. ``|G|`` is
     ``BW / (γ/(2π) · FOV)`` with ``BW = 1/dwell``. No slice-select and no
     phase-encode.
+
+    The chemical-shift displacement demo calls this same builder. Off-resonance
+    is not a second sequence: each isochromat's MRzero ``B0`` carries the
+    chemical-shift offset.
     """
     if int(n_adc) < 2:
         raise ValueError(f"n_adc must be at least 2, got {n_adc}")
