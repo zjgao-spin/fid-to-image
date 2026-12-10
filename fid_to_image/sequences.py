@@ -1,4 +1,8 @@
-"""Hard-pulse pulse-acquire and spin-echo sequences for the FID spectrum demo."""
+"""Pulse sequences for the teaching demos.
+
+Hard-pulse pulse-acquire and spin echo, a frequency-encoding readout, and a
+slice-selective sinc played with a slice-select gradient.
+"""
 
 from __future__ import annotations
 
@@ -366,6 +370,216 @@ def frequency_encode_readout(
         "kx_adc_first_per_m": float(kx[0]),
         "kx_adc_last_per_m": float(kx[-1]),
         "kx_mid_adc_per_m": kx_center,
+        "gamma_hz_per_t": gamma_hz_per_t,
+        "b0_tesla": float(b0_tesla),
+        "timing_ok": True,
+    }
+    return seq, meta
+
+
+def _waveform_kz(seq: pp.Sequence) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
+    """Integrate the played Gz waveform from the start of the sequence.
+
+    Gradient vertices are piecewise linear, so the trapezoidal integral on
+    those vertices is the moment in cycles/m (pypulseq amplitude is Hz/m).
+    Returns ``(time_s, kz_per_m, t_rf_center_s, t_adc_s)``.
+    """
+    wave, tfp_excitation, _tfp_ref, t_adc, _fp_adc = seq.waveforms_and_times(append_RF=True)
+    gz = np.asarray(wave[2])
+    if gz.size == 0:
+        raise RuntimeError("slice-select sequence has no Gz waveform")
+    time_s = np.real(np.asarray(gz[0], dtype=np.complex128)).astype(np.float64)
+    grad_hz_per_m = np.real(np.asarray(gz[1], dtype=np.complex128)).astype(np.float64)
+    t_adc_s = np.real(np.asarray(t_adc, dtype=np.complex128)).astype(np.float64).reshape(-1)
+    if t_adc_s.size == 0:
+        raise RuntimeError("slice-select sequence has no ADC samples")
+    t_rf_center_s = float(np.real(np.asarray(tfp_excitation, dtype=np.complex128)[0, 0]))
+    if time_s[0] > 0.0:
+        time_s = np.concatenate([[0.0], time_s])
+        grad_hz_per_m = np.concatenate([[0.0], grad_hz_per_m])
+    if time_s[-1] < float(t_adc_s[-1]):
+        time_s = np.concatenate([time_s, [float(t_adc_s[-1])]])
+        grad_hz_per_m = np.concatenate([grad_hz_per_m, [0.0]])
+    moment = 0.5 * (grad_hz_per_m[:-1] + grad_hz_per_m[1:]) * np.diff(time_s)
+    kz_per_m = np.concatenate([[0.0], np.cumsum(moment)])
+    return time_s, kz_per_m, t_rf_center_s, t_adc_s
+
+
+def slice_select_excitation(
+    *,
+    flip_deg: float = 90.0,
+    duration_s: float = 2.56e-3,
+    time_bw_product: float = 4.0,
+    slice_thickness_m: float = 0.010,
+    n_adc: int = 16,
+    dwell_s: float = 20e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """90° truncated sinc, slice-select gradient, rephaser, then a short ADC.
+
+    The RF envelope is an unapodized sinc,
+
+    ``numpy.sinc(BW_rf * (t - T/2))``, ``numpy.sinc(x) = sin(π x) / (π x)``,
+
+    with ``BW_rf = time_bw_product / duration_s``. That bandwidth is the full
+    width of the rectangular spectrum of the infinite sinc. The plateau
+    amplitude is ``BW_rf / slice_thickness_m`` in Hz/m, so
+
+    ``Δz = BW_rf / ((γ/2π) |Gz|)``.
+
+    ``center_pos`` is 0.5. The rephaser area is −½ the slice-select area,
+    including both ramps. That cancels the gradient moment from the RF center
+    through the falling ramp, so ``k_z`` at the ADC equals ``k_z`` at the RF
+    center. The ADC is a sample of transverse magnetization after that
+    rephaser. It is not an echo time: there is no 180°.
+
+    No phase-encode and no readout gradient.
+    """
+    duration_s = float(duration_s)
+    time_bw_product = float(time_bw_product)
+    slice_thickness_m = float(slice_thickness_m)
+    dwell_s = float(dwell_s)
+    gamma_hz_per_t = float(gamma_hz_per_t)
+    flip_deg = float(flip_deg)
+    n_adc = int(n_adc)
+    if duration_s <= 0 or time_bw_product <= 0 or slice_thickness_m <= 0 or dwell_s <= 0:
+        raise ValueError("duration, time-bandwidth product, slice thickness, and dwell must be positive")
+    if n_adc < 1:
+        raise ValueError(f"n_adc must be at least 1, got {n_adc}")
+    if not 0.0 < flip_deg <= 180.0:
+        raise ValueError(f"flip_deg must be in (0, 180], got {flip_deg}")
+
+    system = pp.Opts(
+        max_grad=30,
+        grad_unit="mT/m",
+        max_slew=130,
+        slew_unit="T/m/s",
+        rf_dead_time=100e-6,
+        adc_dead_time=20e-6,
+        rf_raster_time=10e-6,
+        grad_raster_time=10e-6,
+        rf_ringdown_time=0.0,
+        B0=float(b0_tesla),
+    )
+    if abs(float(system.gamma) - gamma_hz_per_t) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    raster = float(system.rf_raster_time)
+    n_rf = int(round(duration_s / raster))
+    if n_rf < 2 or abs(n_rf * raster - duration_s) > 1e-12:
+        raise ValueError(
+            f"duration_s={duration_s} is not a positive multiple of the RF raster {raster}"
+        )
+    bandwidth_hz = time_bw_product / duration_s
+
+    rf, gz, gzr = pp.make_sinc_pulse(
+        flip_angle=np.deg2rad(flip_deg),
+        system=system,
+        duration=duration_s,
+        slice_thickness=slice_thickness_m,
+        time_bw_product=time_bw_product,
+        apodization=0.0,
+        center_pos=0.5,
+        return_gz=True,
+        use="excitation",
+        delay=0.0,
+    )
+    if int(np.asarray(rf.signal).size) != n_rf:
+        raise RuntimeError(f"expected {n_rf} RF samples, got {np.asarray(rf.signal).size}")
+    if abs(float(rf.freq_offset)) > 1e-9 or abs(float(rf.phase_offset)) > 1e-9:
+        raise RuntimeError("slice-select RF is on resonance with zero phase offset")
+    if gz.channel != "z" or gzr.channel != "z":
+        raise RuntimeError("slice-select gradients must be on z")
+    if abs(float(gz.flat_time) - duration_s) > 1e-12:
+        raise RuntimeError(
+            f"slice-select flat time {gz.flat_time} s does not equal the RF duration {duration_s} s"
+        )
+    g_hz_per_m = float(gz.amplitude)
+    g_expected = bandwidth_hz / slice_thickness_m
+    if abs(g_hz_per_m - g_expected) > 1e-6 * abs(g_expected):
+        raise RuntimeError(
+            f"plateau {g_hz_per_m} Hz/m drifted from BW_rf/Δz = {g_expected} Hz/m"
+        )
+    if abs(float(rf.delay) - (float(gz.delay) + float(gz.rise_time))) > 1e-12:
+        raise RuntimeError("RF window is not aligned with the slice-select plateau")
+    area_err = abs(float(gzr.area) + 0.5 * float(gz.area))
+    if area_err > 1e-6 * abs(float(gz.area)):
+        raise RuntimeError(
+            f"rephaser area {gzr.area} is not −½ the slice-select area {gz.area}"
+        )
+    if float(gzr.amplitude) * float(gz.amplitude) >= 0:
+        raise RuntimeError("rephaser and slice-select plateau must have opposite signs")
+
+    adc = pp.make_adc(
+        num_samples=n_adc,
+        dwell=dwell_s,
+        delay=system.adc_dead_time,
+        system=system,
+    )
+    seq = pp.Sequence(system)
+    seq.add_block(rf, gz)
+    seq.add_block(gzr)
+    seq.add_block(adc)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"slice-select timing failed: {timing_errors[:3]}")
+    refocus = np.asarray(seq.calculate_kspace(output_as_dict=True)["t_refocusing"])
+    if refocus.size != 0:
+        raise RuntimeError("slice-select excitation has a refocusing pulse")
+
+    time_s, kz_per_m, t_rf_center_s, t_adc_s = _waveform_kz(seq)
+    k_center = float(np.interp(t_rf_center_s, time_s, kz_per_m))
+    k_adc = float(np.interp(float(t_adc_s[0]), time_s, kz_per_m))
+    if abs(k_center - 0.5 * float(gz.area)) > 1e-4:
+        raise RuntimeError(
+            f"k_z at the RF center ({k_center} 1/m) is not half the slice-select area"
+        )
+    if abs(k_adc - k_center) > 1e-4:
+        raise RuntimeError(
+            f"k_z at the ADC ({k_adc} 1/m) does not match k_z at the RF center ({k_center} 1/m)"
+        )
+    if abs(t_rf_center_s - (float(rf.delay) + 0.5 * duration_s)) > 1e-9:
+        raise RuntimeError("recorded RF center is not the middle of the sinc")
+
+    g_abs = g_hz_per_m / gamma_hz_per_t
+    meta = {
+        "flip_deg": flip_deg,
+        "duration_s": duration_s,
+        "time_bw_product": time_bw_product,
+        "apodization": 0.0,
+        "center_pos": 0.5,
+        "n_rf": n_rf,
+        "rf_raster_s": raster,
+        "rf_delay_s": float(rf.delay),
+        "rf_center_s": t_rf_center_s,
+        "rf_peak_Hz": float(np.max(np.real(np.asarray(rf.signal)))),
+        "rf_min_Hz": float(np.min(np.real(np.asarray(rf.signal)))),
+        "bandwidth_hz": bandwidth_hz,
+        "slice_thickness_requested_m": slice_thickness_m,
+        "predicted_thickness_m": bandwidth_hz / g_hz_per_m,
+        "g_plateau_Hz_per_m": g_hz_per_m,
+        "g_abs_T_per_m": g_abs,
+        "g_abs_mT_per_m": g_abs * 1e3,
+        "gz_area_per_m": float(gz.area),
+        "gz_delay_s": float(gz.delay),
+        "gz_rise_s": float(gz.rise_time),
+        "gz_flat_s": float(gz.flat_time),
+        "gz_fall_s": float(gz.fall_time),
+        "gzr_amplitude_Hz_per_m": float(gzr.amplitude),
+        "gzr_area_per_m": float(gzr.area),
+        "gzr_rise_s": float(gzr.rise_time),
+        "gzr_flat_s": float(gzr.flat_time),
+        "gzr_fall_s": float(gzr.fall_time),
+        "rephaser_over_slice_select_area": float(gzr.area) / float(gz.area),
+        "n_adc": n_adc,
+        "dwell_s": dwell_s,
+        "adc_delay_s": float(adc.delay),
+        "adc_first_s": float(t_adc_s[0]),
+        "time_rf_center_to_adc_s": float(t_adc_s[0]) - t_rf_center_s,
+        "k_rf_center_per_m": k_center,
+        "k_adc_per_m": k_adc,
         "gamma_hz_per_t": gamma_hz_per_t,
         "b0_tesla": float(b0_tesla),
         "timing_ok": True,
