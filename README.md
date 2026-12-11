@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|).
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -16,6 +16,7 @@ pip install -r requirements.txt
 python scripts/run_fid_spectrum_demo.py --seed 42
 python scripts/run_frequency_encoding_demo.py --seed 42
 python scripts/run_chemical_shift_displacement_demo.py --seed 42
+python scripts/run_slice_selection_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
@@ -23,6 +24,8 @@ Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`
 Figures and `frequency_encoding.json` are written to `docs/demo_outputs/frequency_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `chemical_shift_displacement.json` are written to `docs/demo_outputs/chemical_shift_displacement/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selection/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -84,6 +87,18 @@ The main acquisition uses FOV = 16 cm, dwell = 90 µs, N = 128 (|G| = 1.6311 mT/
 - F3 `chemical_shift_pixel_bw.png` — N = 128 and N = 256, same |G|. The centimetre shift is unchanged; the pixel count doubles
 
 The prephaser centers k-space in the ADC window. That interval is not an echo time. Notes on the sign, the two formulas, and the 10 µm peak check are in [docs/chemical-shift-displacement.md](docs/chemical-shift-displacement.md).
+
+## Slice selection
+
+Same field. A line of water isochromats runs from −25 mm to +25 mm along z, PD = 1, T2 = 150 ms. A 90° truncated sinc (time–bandwidth product 4, duration 2.56 ms) is played with a slice-select gradient. BW_rf = 4 / 2.56 ms = 1562.5 Hz is the full width of the rectangular spectrum of the infinite sinc the pulse samples (`numpy.sinc`). The plateau is |Gz| = 3.6699 mT/m, and the nominal thickness is Δz = BW_rf / ((γ/2π)|Gz|) = 10 mm. The simulated full width at half the central |Mxy| is 10.042 mm. A second acquisition uses the same sinc and twice that |Gz|, and the FWHM falls to 5.021 mm.
+
+The lobe after the plateau is the slice-select rephaser. Its area is −½ the slice-select area, which is the moment from the RF center through the falling ramp. k_z at the ADC equals k_z at the RF center. That interval is not an echo time.
+
+- F1 `slice_selection_sequence.png` — sinc, Gz, ADC, and k_z(t)
+- F2 `slice_selection_profile.png` — |Mxy| along z, nominal width 10 mm
+- F3 `slice_selection_thickness.png` — the same sinc at |Gz| and at 2|Gz|
+
+The bandwidth definition, the 0.15 mm FWHM check, and the rephaser moment are in [docs/slice-selection.md](docs/slice-selection.md).
 
 ## References
 

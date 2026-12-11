@@ -46,3 +46,6 @@ jobs:
 
       - name: Run the chemical-shift displacement demo
         run: python scripts/run_chemical_shift_displacement_demo.py --seed 42 --out /tmp/chemical_shift_ci
+
+      - name: Run the slice-selection demo
+        run: python scripts/run_slice_selection_demo.py --seed 42 --out /tmp/slice_selection_ci
