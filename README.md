@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|).
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space. The phase-encode field of view is 1/|Δky|, and an object outside it wraps along y.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -17,6 +17,7 @@ python scripts/run_fid_spectrum_demo.py --seed 42
 python scripts/run_frequency_encoding_demo.py --seed 42
 python scripts/run_chemical_shift_displacement_demo.py --seed 42
 python scripts/run_slice_selection_demo.py --seed 42
+python scripts/run_phase_encoding_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
@@ -26,6 +27,8 @@ Figures and `frequency_encoding.json` are written to `docs/demo_outputs/frequenc
 Figures and `chemical_shift_displacement.json` are written to `docs/demo_outputs/chemical_shift_displacement/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selection/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `phase_encoding.json` are written to `docs/demo_outputs/phase_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -99,6 +102,21 @@ The lobe after the plateau is the slice-select rephaser. Its area is −½ the s
 - F3 `slice_selection_thickness.png` — the same sinc at |Gz| and at 2|Gz|
 
 The bandwidth definition, the 0.15 mm FWHM check, and the rephaser moment are in [docs/slice-selection.md](docs/slice-selection.md).
+
+## Phase encoding
+
+Same field. Every object is water at 4.70 ppm = 0 Hz. A 90° hard pulse is followed by a phase-encode blip, the readout prephaser, and the readout plateau. The blip area is ky, and the next excitation uses the next ky. The main acquisition is 32 lines by 32 samples, FOV 16 cm by 16 cm, dwell 20 µs. |Gx| = 7.3398 mT/m, the same plateau magnitude as the frequency-encoding demo, because the dwell and FOV_x match. Readout pixel bandwidth is 1562.5 Hz/pixel and the pixel is 5 mm. Δky = −6.25 1/m, so the first blip is Gy = +16.2524 mT/m at ky = +96.875 1/m and the last is the opposite sign.
+
+The plateau is Gx = −|Gx|. ky runs from +(Ny/2 − 1/2)/FOV_y down to the opposite sign, so a positive y lands on positive y with the same fftfreq axis as the readout. FOV_y = 1/|Δky|. A 15 s wait after each readout returns the next excitation to equilibrium (T1 = 1.0 s). That wait is not an echo time, and the prephaser only centers kx.
+
+The objects are water rods at (−4.0 cm, −2.0 cm), (0.0 cm, 0.0 cm), and (+3.0 cm, +4.0 cm). A rod at x = +2.0 cm, y = +10.0 cm wraps to y = −6.0 cm and stays at x = +2.0 cm. Halving FOV_y to 8 cm doubles |Δky| to 12.5 1/m. A rod at y = +6.0 cm then wraps to y = −2.0 cm and stays at x = +3.0 cm.
+
+- F1 `phase_encoding_sequence.png` — RF, the phase-encode steps, readout prephaser and plateau, ADC, and kx, ky
+- F2 `phase_encoding_kspace_lines.png` — 1 line, 8 lines, and all 32 lines
+- F3 `phase_encoding_fov_wrap.png` — FOV_y = 16 cm and 8 cm. y = +6.0 cm wraps to −2.0 cm
+- F4 `phase_encoding_alias.png` — y = +10.0 cm wraps to −6.0 cm; x stays +2.0 cm
+
+The magnitude images are the 2D FFT of the Cartesian samples, with no apodization and no zero-filling. The sign, the FOV formula, and the position check are in [docs/phase-encoding.md](docs/phase-encoding.md).
 
 ## References
 

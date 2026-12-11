@@ -1,7 +1,8 @@
 """Pulse sequences for the teaching demos.
 
-Hard-pulse pulse-acquire and spin echo, a frequency-encoding readout, and a
-slice-selective sinc played with a slice-select gradient.
+Hard-pulse pulse-acquire and spin echo, a frequency-encoding readout, a
+slice-selective sinc played with a slice-select gradient, and a Cartesian
+phase-encode loop in front of that readout.
 """
 
 from __future__ import annotations
@@ -580,6 +581,293 @@ def slice_select_excitation(
         "time_rf_center_to_adc_s": float(t_adc_s[0]) - t_rf_center_s,
         "k_rf_center_per_m": k_center,
         "k_adc_per_m": k_adc,
+        "gamma_hz_per_t": gamma_hz_per_t,
+        "b0_tesla": float(b0_tesla),
+        "timing_ok": True,
+    }
+    return seq, meta
+
+
+def phase_encode_ordinates(n_phase: int, fov_y_m: float) -> np.ndarray:
+    """Phase-encode ordinates in acquisition order, in cycles/m.
+
+    ``ky[n] = (N/2 − 1/2 − n) / FOV_y`` for ``n = 0 … N−1``. The first line
+    is the most positive ky, and the step is ``Δky = −1/FOV_y``. ``FOV_y =
+    1/|Δky|``. For even N the samples straddle ky = 0; none sits on it. That
+    is the same centering as the readout samples about kx = 0.
+    """
+    n_phase = int(n_phase)
+    fov_y_m = float(fov_y_m)
+    if n_phase < 2 or n_phase % 2 != 0:
+        raise ValueError(f"n_phase must be an even integer >= 2, got {n_phase}")
+    if fov_y_m <= 0:
+        raise ValueError(f"fov_y_m must be positive, got {fov_y_m}")
+    n = np.arange(n_phase, dtype=np.float64)
+    return (n_phase / 2.0 - 0.5 - n) / fov_y_m
+
+
+def phase_encode_cartesian(
+    *,
+    n_read: int = 32,
+    n_phase: int = 32,
+    dwell_s: float = 20e-6,
+    fov_x_m: float = 0.16,
+    fov_y_m: float = 0.16,
+    readout_sign: float = -1.0,
+    recovery_s: float = 15.0,
+    flip_deg: float = 90.0,
+    rf_duration: float = 200e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """90° hard pulse, a phase-encode blip, then the centered readout, repeated.
+
+    Each repetition is one Cartesian ky line. The phase-encode trapezoid is
+    finished before the readout prephaser, so ky is constant while the ADC
+    samples the readout plateau. Line ``n`` has area ``ky[n]`` from
+    ``phase_encode_ordinates``. The first Gy is positive.
+
+    The readout is the frequency-encoding plateau: ``Gx = readout_sign · |Gx|``,
+    ``|Gx| = BW / ((γ/2π) FOV_x)``, ``BW = 1/dwell``. The prephaser has the
+    opposite sign and half the plateau area, so kx = 0 at mid-ADC. That
+    interval centers kx. It is not an echo time: there is no 180°.
+
+    ``recovery_s`` is a wait after the readout, before the next excitation.
+    With T1 = 1 s, 15 s puts the next excitation back at equilibrium. The
+    wait is not an echo time. There is no slice-select gradient.
+
+    Gradient moments in MRzero start again at each excitation. This builder
+    does not rewind Gy. The encoding moment of a line is the moment after
+    that line's excitation, which equals the blip area.
+    """
+    n_read = int(n_read)
+    n_phase = int(n_phase)
+    dwell_s = float(dwell_s)
+    fov_x_m = float(fov_x_m)
+    fov_y_m = float(fov_y_m)
+    recovery_s = float(recovery_s)
+    gamma_hz_per_t = float(gamma_hz_per_t)
+    flip_deg = float(flip_deg)
+    rf_duration = float(rf_duration)
+    if n_read < 2 or n_read % 2 != 0:
+        raise ValueError(f"n_read must be an even integer >= 2, got {n_read}")
+    if dwell_s <= 0 or fov_x_m <= 0 or rf_duration <= 0:
+        raise ValueError("dwell_s, fov_x_m, and rf_duration must be positive")
+    if recovery_s <= 0:
+        raise ValueError(f"recovery_s must be positive, got {recovery_s}")
+    if abs(abs(float(readout_sign)) - 1.0) > 1e-12:
+        raise ValueError(f"readout_sign must be +1 or -1, got {readout_sign}")
+    ky = phase_encode_ordinates(n_phase, fov_y_m)
+
+    system = pp.Opts(
+        max_grad=30,
+        grad_unit="mT/m",
+        max_slew=130,
+        slew_unit="T/m/s",
+        rf_dead_time=100e-6,
+        adc_dead_time=20e-6,
+        rf_raster_time=10e-6,
+        grad_raster_time=10e-6,
+        B0=float(b0_tesla),
+    )
+    if abs(float(system.gamma) - gamma_hz_per_t) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    bandwidth_hz = 1.0 / dwell_s
+    g_abs = bandwidth_hz / (gamma_hz_per_t * fov_x_m)
+    amplitude = float(readout_sign) * gamma_hz_per_t * g_abs
+    if abs(amplitude) >= float(system.max_grad):
+        raise RuntimeError(
+            f"readout amplitude {amplitude} Hz/m exceeds max_grad {system.max_grad}"
+        )
+
+    flat_time = dwell_s * n_read
+    gx = pp.make_trapezoid(
+        channel="x",
+        amplitude=amplitude,
+        flat_time=flat_time,
+        system=system,
+    )
+    if abs(float(gx.flat_time) - flat_time) > 1e-12:
+        raise RuntimeError(
+            f"readout flat time {gx.flat_time} s does not equal N·dwell = {flat_time} s"
+        )
+    if abs(float(gx.amplitude) - amplitude) > 1e-6 * abs(amplitude):
+        raise RuntimeError(
+            f"readout amplitude {gx.amplitude} Hz/m drifted from {amplitude} Hz/m"
+        )
+
+    raster = float(system.grad_raster_time)
+    flat_pre = 0.5 * float(gx.flat_time) - 0.5 * float(gx.rise_time)
+    flat_pre = round(flat_pre / raster) * raster
+    if flat_pre < raster:
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            area=-float(gx.area) / 2.0,
+            system=system,
+        )
+    else:
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            amplitude=-float(gx.amplitude),
+            flat_time=flat_pre,
+            system=system,
+        )
+    area_err = abs(float(gx_pre.area) + 0.5 * float(gx.area))
+    if area_err > 1e-6 * abs(float(gx.area)):
+        gx_pre = pp.make_trapezoid(
+            channel="x",
+            area=-float(gx.area) / 2.0,
+            system=system,
+        )
+        area_err = abs(float(gx_pre.area) + 0.5 * float(gx.area))
+    if area_err > 1e-6 * abs(float(gx.area)):
+        raise RuntimeError(
+            f"prephaser area {gx_pre.area} is not half the readout area {gx.area}"
+        )
+    if float(gx_pre.amplitude) * float(gx.amplitude) >= 0:
+        raise RuntimeError("prephaser and readout must have opposite signs")
+
+    adc = pp.make_adc(
+        num_samples=n_read,
+        dwell=dwell_s,
+        delay=float(gx.rise_time),
+        system=system,
+    )
+    if abs(float(adc.delay) - float(gx.rise_time)) > 1e-12:
+        raise RuntimeError(
+            f"ADC delay {adc.delay} s left the readout rise {gx.rise_time} s, "
+            "so the samples would not sit on the plateau"
+        )
+    if abs(float(adc.dwell) * n_read - float(gx.flat_time)) > 1e-9:
+        raise RuntimeError("ADC window does not equal the readout flat time")
+
+    # One duration for every blip, taken from the largest |ky|, so the
+    # readout starts at the same time on every line.
+    gy_max = pp.make_trapezoid(channel="y", area=float(ky[0]), system=system)
+    gy_duration = float(pp.calc_duration(gy_max))
+    gy_events = []
+    for value in ky:
+        gy = pp.make_trapezoid(
+            channel="y",
+            area=float(value),
+            duration=gy_duration,
+            system=system,
+        )
+        if abs(float(pp.calc_duration(gy)) - gy_duration) > 1e-12:
+            raise RuntimeError(
+                f"phase-encode duration {pp.calc_duration(gy)} s left {gy_duration} s"
+            )
+        if abs(float(gy.area) - float(value)) > 1e-6 * max(abs(float(value)), 1.0):
+            raise RuntimeError(
+                f"phase-encode area {gy.area} drifted from ky {value} 1/m"
+            )
+        if abs(float(gy.amplitude)) >= float(system.max_grad):
+            raise RuntimeError(
+                f"phase-encode amplitude {gy.amplitude} Hz/m exceeds max_grad {system.max_grad}"
+            )
+        gy_events.append(gy)
+    if float(gy_events[0].amplitude) <= 0 or float(gy_events[-1].amplitude) >= 0:
+        raise RuntimeError("the first phase-encode blip is positive and the last is negative")
+
+    rf = pp.make_block_pulse(
+        np.deg2rad(flip_deg),
+        system=system,
+        duration=rf_duration,
+        delay=system.rf_dead_time,
+        use="excitation",
+    )
+    recovery = pp.make_delay(recovery_s)
+    seq = pp.Sequence(system)
+    for gy in gy_events:
+        seq.add_block(rf)
+        seq.add_block(gy)
+        seq.add_block(gx_pre)
+        seq.add_block(gx, adc)
+        seq.add_block(recovery)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"phase-encoding timing failed: {timing_errors[:3]}")
+    refocus = np.asarray(seq.calculate_kspace(output_as_dict=True)["t_refocusing"])
+    if refocus.size != 0:
+        raise RuntimeError("phase-encoding sequence has a refocusing pulse")
+
+    kspace = seq.calculate_kspace(output_as_dict=True)
+    kx_adc = np.asarray(kspace["k_traj_adc"][0], dtype=np.float64).reshape(-1)
+    ky_adc = np.asarray(kspace["k_traj_adc"][1], dtype=np.float64).reshape(-1)
+    if kx_adc.size != n_read * n_phase:
+        raise RuntimeError(
+            f"expected {n_read * n_phase} k-space samples, got {kx_adc.size}"
+        )
+    kx_line = kx_adc[:n_read]
+    ky_line = ky_adc[:n_read]
+    kx_center = 0.5 * (float(kx_line[n_read // 2 - 1]) + float(kx_line[n_read // 2]))
+    if abs(kx_center) > 1e-3:
+        raise RuntimeError(f"kx is not centered at mid-ADC (kx={kx_center} 1/m)")
+    if float(np.max(ky_line) - np.min(ky_line)) > 1e-3:
+        raise RuntimeError("ky changes during the first readout")
+    if abs(float(np.mean(ky_line)) - float(ky[0])) > 1e-3:
+        raise RuntimeError(
+            f"first-line ky {float(np.mean(ky_line))} 1/m is not {float(ky[0])} 1/m"
+        )
+
+    keys = list(seq.block_events)
+    block_durations = [float(pp.calc_duration(seq.get_block(key))) for key in keys[:5]]
+    tr_s = float(sum(block_durations))
+    gy_steps = []
+    for value, gy in zip(ky, gy_events):
+        gy_steps.append(
+            {
+                "ky_per_m": float(value),
+                "area_per_m": float(gy.area),
+                "amplitude_Hz_per_m": float(gy.amplitude),
+                "amplitude_mT_per_m": float(gy.amplitude) / gamma_hz_per_t * 1e3,
+                "rise_s": float(gy.rise_time),
+                "flat_s": float(gy.flat_time),
+                "fall_s": float(gy.fall_time),
+            }
+        )
+
+    meta = {
+        "n_read": n_read,
+        "n_phase": n_phase,
+        "dwell_s": dwell_s,
+        "fov_x_m": fov_x_m,
+        "fov_y_m": fov_y_m,
+        "bandwidth_hz": bandwidth_hz,
+        "pixel_bandwidth_hz": bandwidth_hz / n_read,
+        "delta_x_m": fov_x_m / n_read,
+        "delta_y_m": fov_y_m / n_phase,
+        "delta_ky_per_m": -1.0 / fov_y_m,
+        "g_abs_T_per_m": g_abs,
+        "g_abs_mT_per_m": g_abs * 1e3,
+        "readout_sign": float(readout_sign),
+        "readout_amplitude_Hz_per_m": float(gx.amplitude),
+        "readout_area_per_m": float(gx.area),
+        "readout_rise_s": float(gx.rise_time),
+        "readout_flat_s": float(gx.flat_time),
+        "readout_fall_s": float(gx.fall_time),
+        "prephaser_amplitude_Hz_per_m": float(gx_pre.amplitude),
+        "prephaser_area_per_m": float(gx_pre.area),
+        "prephaser_rise_s": float(gx_pre.rise_time),
+        "prephaser_flat_s": float(gx_pre.flat_time),
+        "prephaser_fall_s": float(gx_pre.fall_time),
+        "rf_duration_s": float(rf.shape_dur),
+        "rf_delay_s": float(rf.delay),
+        "rf_flip_deg": flip_deg,
+        "adc_delay_s": float(adc.delay),
+        "kx_adc_first_per_m": float(kx_line[0]),
+        "kx_adc_last_per_m": float(kx_line[-1]),
+        "kx_mid_adc_per_m": kx_center,
+        "ky_first_per_m": float(ky[0]),
+        "ky_last_per_m": float(ky[-1]),
+        "ky_per_m": [float(value) for value in ky],
+        "gy_duration_s": gy_duration,
+        "gy_steps": gy_steps,
+        "recovery_s": recovery_s,
+        "tr_s": tr_s,
+        "block_durations_s": block_durations,
         "gamma_hz_per_t": gamma_hz_per_t,
         "b0_tesla": float(b0_tesla),
         "timing_ok": True,
