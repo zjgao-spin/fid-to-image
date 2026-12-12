@@ -1,14 +1,14 @@
-"""Cartesian phase encoding of water objects.
+"""Cartesian phase encoding of a small water phantom.
 
 pypulseq repeats a 90° hard pulse, a phase-encode blip, and the centered
 readout. MRzero-Core ``isochromat_sim`` returns the ADC samples. One line is
 one ky. A NumPy 2D FFT of those samples, with no apodization and no
-zero-filling, puts each object on the prescribed (x, y), or on the coordinate
-folded into the phase-encode field of view.
+zero-filling, is the magnitude image used to read positions.
 
-Every object is water (4.70 ppm = 0 Hz). Positions and PD are prescribed
-teaching values. The discrete sum along the played k-space trajectory is a
-check and is not drawn.
+The phantom is a disk, an ellipse, and a rectangle of water, plus a second
+disk placed outside the phase-encode field of view. Isochromats sit on a
+2.5 mm lattice inside each region. The sum of those isochromats along the
+played trajectory is a check and is not drawn.
 """
 
 from __future__ import annotations
@@ -25,9 +25,8 @@ from typing import Sequence
 import matplotlib.pyplot as plt
 import MRzeroCore as mr0
 import numpy as np
-import pypulseq as pp
 import torch
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Circle, Ellipse, Rectangle
 
 from fid_to_image.fid_spectrum import (
     B0_TESLA,
@@ -48,17 +47,19 @@ FOV_Y_NARROW_M = 0.08
 RECOVERY_S = 15.0
 RF_DURATION_S = 200e-6
 T1_PLACEHOLDER_S = 1.0
-T2_ROD_S = 0.150
+T2_S = 0.150
 T2DASH_S = 1.0e6
 DIFFUSION = 0.0
 B1 = 1.0
 SPIN_COUNT = 1
 NYQUIST_PER_M = 1.0e9
-POSITION_TOLERANCE_M = 1e-5
-MODEL_ERROR_MAX = 1e-4
+SAMPLE_SPACING_M = 0.0025
+COM_MARGIN_M = 0.004
+POSITION_TOLERANCE_M = 5e-4
+MODEL_REL_ERROR_MAX = 1e-4
 
 SCOPE = (
-    "Cartesian phase encoding of water objects. A blip before the readout "
+    "Cartesian phase encoding of water regions. A blip before the readout "
     "sets ky, and repeating the readout while stepping that blip fills "
     "k-space one line at a time. ADC means sampled signal points, not a "
     "diffusion coefficient. No slice select, no 180°, and no chemical shift."
@@ -66,35 +67,55 @@ SCOPE = (
 
 SIGN_CONVENTION = (
     "MRzero applies exp(-i 2π (kx x + ky y)) with k = ∫ (γ/2π) G dt. "
-    "The gradient moment used here is the moment after that line's excitation. "
-    "The readout plateau is Gx = -|Gx|, with |Gx| = BW / ((γ/2π) FOV_x) and "
-    "BW = 1/dwell, the same rule as the frequency-encoding demo. "
-    "ky[n] = (Ny/2 - 1/2 - n) / FOV_y, so the first line is positive ky and "
-    "Δky = -1/FOV_y. The first Gy is positive. "
+    "ky = (γ/2π) ∫ Gy dt, evaluated after that line's excitation, and that "
+    "equals the blip area. The readout plateau is Gx = -|Gx|, with "
+    "|Gx| = BW / ((γ/2π) FOV_x) and BW = 1/dwell, the same rule as the "
+    "frequency-encoding demo. ky[n] = (Ny/2 - 1/2 - n) / FOV_y, so the first "
+    "line is positive ky and Δky = -1/FOV_y. The first Gy is positive. "
+    "The phase of a spin is -2π (kx x + ky y). At x = 0 that is -2π ky y. "
     "The 2D FFT is fftshift(fft2) of the ADC matrix in acquisition order. "
     "x = f_fft / ((γ/2π)|Gx|) and y = ν_y · FOV_y, where ν_y is "
     "fftshift(fftfreq(Ny)) in cycles per line. fftfreq is not reversed. "
-    "Water's chemical shift is 0 Hz, so every object's MRzero B0 is 0."
+    "Water's chemical shift is 0 Hz, so every isochromat's MRzero B0 is 0."
 )
 
 FOV_FORMULA = (
     "FOV_x = BW / ((γ/2π) |Gx|), BW = 1/dwell. "
     "FOV_y = 1/|Δky|, Δky = -1/FOV_y. "
+    "Δy = FOV_y / Ny and Δx = FOV_x / Nx. "
     "A y outside [-FOV_y/2, FOV_y/2) folds by whole multiples of FOV_y. x is unchanged."
 )
 
-PARAMETERS_NOTE = "Positions and PD are prescribed teaching values."
+PARAMETERS_NOTE = (
+    "Region centers, sizes, and PD are prescribed teaching values. "
+    "Each isochromat carries its region's PD. The lattice spacing is 2.5 mm."
+)
 
 TITLE_ZH = "相位编码：k 空间怎样从一条线铺成一张面"
 
+REGION_COLOR = {
+    "disk": "#4C72B0",
+    "ellipse": "#55A868",
+    "bar": "#C44E52",
+    "alias_disk": "#DD8452",
+}
+
 
 @dataclass(frozen=True)
-class WaterObject:
+class WaterRegion:
+    """Axis-aligned water region. Centers and sizes are metres."""
+
     name: str
+    kind: str
     x_m: float
     y_m: float
     pd: float
-    t2_s: float = T2_ROD_S
+    radius_m: float = 0.0
+    semi_x_m: float = 0.0
+    semi_y_m: float = 0.0
+    width_m: float = 0.0
+    height_m: float = 0.0
+    t2_s: float = T2_S
     t1_s: float = T1_PLACEHOLDER_S
 
     @property
@@ -106,32 +127,30 @@ class WaterObject:
         return float(self.y_m) * 100.0
 
 
-# Inside a 16 cm square, off the axes enough that x and y cannot be swapped.
-MAIN_OBJECTS: tuple[WaterObject, ...] = (
-    WaterObject("x-4_y-2", -0.04, -0.02, 1.00),
-    WaterObject("x0_y0", 0.00, 0.00, 0.70),
-    WaterObject("x+3_y+4", 0.03, 0.04, 0.40),
-)
-# +10 cm is outside ±8 cm and wraps to +10 − 16 = −6 cm. x stays +2 cm.
-ALIAS_OBJECTS: tuple[WaterObject, ...] = MAIN_OBJECTS + (
-    WaterObject("x+2_y+10", 0.02, 0.10, 0.85),
-)
-# +6 cm is inside ±8 cm and outside ±4 cm, so it wraps when FOV_y = 8 cm.
-FOV_OBJECTS: tuple[WaterObject, ...] = (
-    WaterObject("x-4_y-3", -0.04, -0.03, 1.00),
-    WaterObject("x0_y+3", 0.00, 0.03, 0.70),
-    WaterObject("x+3_y+6", 0.03, 0.06, 0.55),
-)
+@dataclass(frozen=True)
+class Isochromat:
+    x_m: float
+    y_m: float
+    pd: float
+    t2_s: float = T2_S
+    t1_s: float = T1_PLACEHOLDER_S
 
-OBJECT_COLOR = {
-    "x-4_y-2": "#4C72B0",
-    "x0_y0": "#55A868",
-    "x+3_y+4": "#C44E52",
-    "x+2_y+10": "#DD8452",
-    "x-4_y-3": "#4C72B0",
-    "x0_y+3": "#55A868",
-    "x+3_y+6": "#DD8452",
-}
+
+# Disk and ellipse sit inside both 16 cm and 8 cm. The bar is inside 16 cm
+# and outside 8 cm, so halving FOV_y wraps it. The alias disk is outside 16 cm.
+MAIN_REGIONS: tuple[WaterRegion, ...] = (
+    WaterRegion("disk", "disk", -0.050, -0.020, 1.00, radius_m=0.0125),
+    WaterRegion("ellipse", "ellipse", 0.040, 0.015, 0.55, semi_x_m=0.012, semi_y_m=0.0175),
+    WaterRegion("bar", "rectangle", 0.005, 0.060, 0.80, width_m=0.040, height_m=0.015),
+)
+ALIAS_DISK = WaterRegion("alias_disk", "disk", 0.065, 0.100, 0.70, radius_m=0.010)
+ALIAS_REGIONS: tuple[WaterRegion, ...] = MAIN_REGIONS + (ALIAS_DISK,)
+# Single water isochromats used only to read phase versus ky. x = 0, so the
+# readout moment does not add phase.
+PHASE_PROBES: tuple[tuple[str, float, float], ...] = (
+    ("probe_y+4", 0.0, 0.040),
+    ("probe_y-2.5", 0.0, -0.025),
+)
 
 
 def _package_versions() -> dict[str, str]:
@@ -141,6 +160,59 @@ def _package_versions() -> dict[str, str]:
         "numpy": version("numpy"),
         "torch": version("torch"),
     }
+
+
+def half_extents_m(region: WaterRegion) -> tuple[float, float]:
+    if region.kind == "disk":
+        return float(region.radius_m), float(region.radius_m)
+    if region.kind == "ellipse":
+        return float(region.semi_x_m), float(region.semi_y_m)
+    if region.kind == "rectangle":
+        return 0.5 * float(region.width_m), 0.5 * float(region.height_m)
+    raise ValueError(f"unknown region kind {region.kind}")
+
+
+def region_isochromats(
+    region: WaterRegion,
+    spacing_m: float = SAMPLE_SPACING_M,
+) -> tuple[Isochromat, ...]:
+    """Lattice points inside ``region``. The grid is centered on the region."""
+    spacing_m = float(spacing_m)
+    if spacing_m <= 0:
+        raise ValueError(f"spacing_m must be positive, got {spacing_m}")
+    hx, hy = half_extents_m(region)
+    if region.kind == "rectangle":
+        nx = int(np.floor(hx / spacing_m + 1e-9))
+        ny = int(np.floor(hy / spacing_m + 1e-9))
+        xs = float(region.x_m) + np.arange(-nx, nx + 1, dtype=np.float64) * spacing_m
+        ys = float(region.y_m) + np.arange(-ny, ny + 1, dtype=np.float64) * spacing_m
+        xx, yy = np.meshgrid(xs, ys, indexing="xy")
+        keep = np.ones(xx.shape, dtype=bool)
+    else:
+        reach = max(hx, hy)
+        n = int(np.floor(reach / spacing_m + 1e-9))
+        offsets = np.arange(-n, n + 1, dtype=np.float64) * spacing_m
+        xx, yy = np.meshgrid(
+            float(region.x_m) + offsets,
+            float(region.y_m) + offsets,
+            indexing="xy",
+        )
+        dx = xx - float(region.x_m)
+        dy = yy - float(region.y_m)
+        if region.kind == "disk":
+            keep = dx * dx + dy * dy <= float(region.radius_m) ** 2 + 1e-12
+        elif region.kind == "ellipse":
+            keep = (dx / float(region.semi_x_m)) ** 2 + (dy / float(region.semi_y_m)) ** 2 <= 1.0 + 1e-12
+        else:
+            raise ValueError(f"unknown region kind {region.kind}")
+    xs = xx[keep].reshape(-1)
+    ys = yy[keep].reshape(-1)
+    if xs.size == 0:
+        raise RuntimeError(f"{region.name} contains no isochromats at spacing {spacing_m} m")
+    return tuple(
+        Isochromat(float(x_m), float(y_m), float(region.pd), float(region.t2_s), float(region.t1_s))
+        for x_m, y_m in zip(xs, ys)
+    )
 
 
 def reconstruct(
@@ -166,30 +238,55 @@ def reconstruct(
     return x_m, y_m, image
 
 
-def peak_near_2d(
+def _window_mask(
+    x_m: np.ndarray,
+    y_m: np.ndarray,
+    cx_m: float,
+    cy_m: float,
+    hx_m: float,
+    hy_m: float,
+) -> np.ndarray:
+    return (np.abs(x_m[None, :] - float(cx_m)) <= float(hx_m)) & (
+        np.abs(y_m[:, None] - float(cy_m)) <= float(hy_m)
+    )
+
+
+def magnitude_com(
     x_m: np.ndarray,
     y_m: np.ndarray,
     magnitude: np.ndarray,
-    x_expected_m: float,
-    y_expected_m: float,
-    half_x_m: float,
-    half_y_m: float,
+    cx_m: float,
+    cy_m: float,
+    hx_m: float,
+    hy_m: float,
 ) -> tuple[float, float, float]:
-    """Return (x, y, magnitude) of the strongest bin near the expected point."""
-    x_m = np.asarray(x_m, dtype=np.float64)
-    y_m = np.asarray(y_m, dtype=np.float64)
-    magnitude = np.asarray(magnitude, dtype=np.float64)
-    mask = (np.abs(x_m[None, :] - float(x_expected_m)) <= float(half_x_m)) & (
-        np.abs(y_m[:, None] - float(y_expected_m)) <= float(half_y_m)
-    )
-    if not np.any(mask):
-        raise RuntimeError(
-            f"no FFT bin within ({half_x_m}, {half_y_m}) m of "
-            f"({x_expected_m}, {y_expected_m}) m"
-        )
-    masked = np.where(mask, magnitude, -np.inf)
-    iy, ix = np.unravel_index(int(np.argmax(masked)), magnitude.shape)
-    return float(x_m[ix]), float(y_m[iy]), float(magnitude[iy, ix])
+    """Magnitude-weighted center of mass inside an axis-aligned window."""
+    mask = _window_mask(x_m, y_m, cx_m, cy_m, hx_m, hy_m)
+    weights = np.where(mask, np.asarray(magnitude, dtype=np.float64), 0.0)
+    total = float(weights.sum())
+    if total <= 0.0:
+        raise RuntimeError(f"empty COM window at ({cx_m}, {cy_m}) m")
+    x_hat = float((weights * np.asarray(x_m)[None, :]).sum() / total)
+    y_hat = float((weights * np.asarray(y_m)[:, None]).sum() / total)
+    return x_hat, y_hat, total
+
+
+def bright_pixel_count(
+    x_m: np.ndarray,
+    y_m: np.ndarray,
+    magnitude: np.ndarray,
+    cx_m: float,
+    cy_m: float,
+    hx_m: float,
+    hy_m: float,
+    fraction: float = 0.5,
+) -> int:
+    """Pixels in the window at least ``fraction`` of that window's maximum."""
+    mask = _window_mask(x_m, y_m, cx_m, cy_m, hx_m, hy_m)
+    values = np.asarray(magnitude, dtype=np.float64)[mask]
+    if values.size == 0:
+        return 0
+    return int(np.sum(values >= float(fraction) * float(values.max())))
 
 
 def one_line_localization(
@@ -202,12 +299,9 @@ def one_line_localization(
     dwell_s: float,
     g_abs_t_per_m: float,
     fov_y_m: float,
+    name: str,
 ) -> dict:
-    """Compare a single ky line with the full plane at one object's x column.
-
-    One nonzero ky row has a flat magnitude along y. The full plane peaks at
-    the prescribed y.
-    """
+    """One ky row is flat along y. The full plane peaks near the prescribed y."""
     signal = np.asarray(signal, dtype=np.complex128)
     one = np.zeros_like(signal)
     one[0] = signal[0]
@@ -218,19 +312,18 @@ def one_line_localization(
         signal, dwell_s=dwell_s, g_abs_t_per_m=g_abs_t_per_m, fov_y_m=fov_y_m
     )
     ix = int(np.argmin(np.abs(np.asarray(x_m) - float(x_expected_m))))
-    iy = int(np.argmin(np.abs(np.asarray(y_m) - float(y_expected_m))))
     column_one = np.abs(image_one[:, ix])
     column_all = np.abs(image_all[:, ix])
-    floor = float(np.min(column_one))
-    peak = float(column_all[iy])
-    others = np.delete(column_all, iy)
+    iy = int(np.argmax(column_all))
+    floor = float(np.min(column_all))
+    full_ratio = float(np.max(column_all) / floor) if floor > 0.0 else float("inf")
     return {
-        "name": "x+3_y+4",
-        "x_m": float(x_m[ix]),
-        "y_m": float(y_m[iy]),
-        "one_line_max_over_min": float(np.max(column_one) / floor),
-        "full_peak": peak,
-        "full_peak_over_next": float(peak / float(np.max(others))),
+        "name": name,
+        "x_m": float(np.asarray(x_m)[ix]),
+        "y_expected_m": float(y_expected_m),
+        "y_at_max_m": float(np.asarray(y_m)[iy]),
+        "one_line_max_over_min": float(np.max(column_one) / float(np.min(column_one))),
+        "full_max_over_min": full_ratio,
     }
 
 
@@ -292,21 +385,21 @@ def _adc_lines(mrseq, n_phase: int, n_read: int):
     )
 
 
-def _build_phantom(objects: Sequence[WaterObject]) -> mr0.CustomVoxelPhantom:
+def _build_phantom(spins: Sequence[Isochromat]) -> mr0.CustomVoxelPhantom:
     return mr0.CustomVoxelPhantom(
-        pos=[[float(obj.x_m), float(obj.y_m), 0.0] for obj in objects],
-        PD=[float(obj.pd) for obj in objects],
-        T1=[float(obj.t1_s) for obj in objects],
-        T2=[float(obj.t2_s) for obj in objects],
+        pos=[[float(spin.x_m), float(spin.y_m), 0.0] for spin in spins],
+        PD=[float(spin.pd) for spin in spins],
+        T1=[float(spin.t1_s) for spin in spins],
+        T2=[float(spin.t2_s) for spin in spins],
         T2dash=T2DASH_S,
         D=DIFFUSION,
-        B0=[0.0 for _ in objects],
+        B0=[0.0 for _ in spins],
         B1=B1,
     )
 
 
-def _simulate(mrseq, objects: Sequence[WaterObject], n_phase: int, n_read: int) -> np.ndarray:
-    phantom = _build_phantom(objects)
+def _simulate(mrseq, spins: Sequence[Isochromat], n_phase: int, n_read: int) -> np.ndarray:
+    phantom = _build_phantom(spins)
     data = phantom.build()
     data.voxel_pos = data.voxel_pos.float()
     data.nyquist = torch.tensor([NYQUIST_PER_M, NYQUIST_PER_M, NYQUIST_PER_M])
@@ -330,62 +423,94 @@ def _simulate(mrseq, objects: Sequence[WaterObject], n_phase: int, n_read: int) 
     return samples.astype(np.complex128, copy=False)
 
 
-def _object_records(
-    objects: Sequence[WaterObject],
+def _discrete_model(spins: Sequence[Isochromat], time_s, kx_adc, ky_adc, flip_rad: float) -> np.ndarray:
+    model = np.zeros((kx_adc.shape[0], kx_adc.shape[1]), dtype=np.complex128)
+    for spin in spins:
+        envelope = float(spin.pd) * np.sin(flip_rad) * np.exp(-time_s / float(spin.t2_s))
+        phase = kx_adc * float(spin.x_m) + ky_adc * float(spin.y_m)
+        model += envelope[None, :] * np.exp(-1j * 2.0 * np.pi * phase)
+    return model
+
+
+def _region_records(
+    regions: Sequence[WaterRegion],
     x_m: np.ndarray,
     y_m: np.ndarray,
     magnitude: np.ndarray,
     *,
     fov_y_m: float,
-    delta_x_m: float,
-    delta_y_m: float,
 ) -> list[dict]:
     rows = []
-    half_x = 0.45 * float(delta_x_m)
-    half_y = 0.45 * float(delta_y_m)
-    for obj in objects:
-        wrapped = wrap_fov(obj.y_m, fov_y_m)
-        x_hat, y_hat, height = peak_near_2d(
-            x_m, y_m, magnitude, obj.x_m, wrapped, half_x, half_y
+    for region in regions:
+        spins = region_isochromats(region)
+        sample_x = np.array([spin.x_m for spin in spins], dtype=np.float64)
+        sample_y = np.array([spin.y_m for spin in spins], dtype=np.float64)
+        hx, hy = half_extents_m(region)
+        wrapped = wrap_fov(region.y_m, fov_y_m)
+        x_hat, y_hat, total = magnitude_com(
+            x_m,
+            y_m,
+            magnitude,
+            region.x_m,
+            wrapped,
+            hx + COM_MARGIN_M,
+            hy + COM_MARGIN_M,
+        )
+        mask = _window_mask(
+            x_m,
+            y_m,
+            region.x_m,
+            wrapped,
+            hx + COM_MARGIN_M,
+            hy + COM_MARGIN_M,
         )
         rows.append(
             {
-                "name": obj.name,
-                "x_m": float(obj.x_m),
-                "y_m": float(obj.y_m),
-                "x_cm": obj.x_cm,
-                "y_cm": obj.y_cm,
+                "name": region.name,
+                "kind": region.kind,
+                "x_m": float(region.x_m),
+                "y_m": float(region.y_m),
+                "x_cm": region.x_cm,
+                "y_cm": region.y_cm,
+                "radius_m": float(region.radius_m),
+                "semi_x_m": float(region.semi_x_m),
+                "semi_y_m": float(region.semi_y_m),
+                "width_m": float(region.width_m),
+                "height_m": float(region.height_m),
                 "y_wrapped_m": float(wrapped),
                 "y_wrapped_cm": float(wrapped) * 100.0,
                 "x_reconstructed_m": x_hat,
                 "y_reconstructed_m": y_hat,
                 "x_reconstructed_cm": x_hat * 100.0,
                 "y_reconstructed_cm": y_hat * 100.0,
-                "peak_magnitude": height,
-                "PD": float(obj.pd),
-                "T2_s": float(obj.t2_s),
-                "T1_s": float(obj.t1_s),
+                "window_mean_magnitude": float(total / np.count_nonzero(mask)),
+                "n_isochromats": int(len(spins)),
+                "sample_spacing_m": SAMPLE_SPACING_M,
+                "sample_com_x_m": float(sample_x.mean()),
+                "sample_com_y_m": float(sample_y.mean()),
+                "PD": float(region.pd),
+                "T2_s": float(region.t2_s),
+                "T1_s": float(region.t1_s),
                 "mrzero_B0_Hz": 0.0,
             }
         )
     return rows
 
 
-def run_phase_encode(
+def _acquire(
+    spins: Sequence[Isochromat],
     *,
-    seed: int = DEMO_SEED,
-    objects: Sequence[WaterObject] = MAIN_OBJECTS,
-    n_read: int = N_READ,
-    n_phase: int = N_PHASE,
-    dwell_s: float = DWELL_S,
-    fov_x_m: float = FOV_X_M,
-    fov_y_m: float = FOV_Y_M,
-    seq_path: Path | None = None,
+    seed: int,
+    n_read: int,
+    n_phase: int,
+    dwell_s: float,
+    fov_x_m: float,
+    fov_y_m: float,
+    seq_path: Path | None,
 ) -> dict:
-    """Simulate one Cartesian phase-encode loop and FFT it onto (x, y)."""
     np.random.seed(int(seed))
     torch.manual_seed(int(seed))
-    objects = tuple(objects)
+    spins = tuple(spins)
     seq, meta = phase_encode_cartesian(
         n_read=int(n_read),
         n_phase=int(n_phase),
@@ -417,13 +542,11 @@ def run_phase_encode(
         raise RuntimeError("played ky left the prescribed ordinates")
     if float(np.max(np.abs(kx_adc - kx_adc[0][None, :]))) > 1e-4:
         raise RuntimeError("kx differs between phase-encode lines")
-    samples = _simulate(mrseq, objects, int(n_phase), int(n_read))
-    model = np.zeros_like(samples)
-    for obj in objects:
-        envelope = float(obj.pd) * np.sin(flip_rad) * np.exp(-time_s / float(obj.t2_s))
-        phase = kx_adc * float(obj.x_m) + ky_adc * float(obj.y_m)
-        model += envelope[None, :] * np.exp(-1j * 2.0 * np.pi * phase)
+    areas = np.array([float(step["area_per_m"]) for step in meta["gy_steps"]], dtype=np.float64)
+    samples = _simulate(mrseq, spins, int(n_phase), int(n_read))
+    model = _discrete_model(spins, time_s, kx_adc, ky_adc, flip_rad)
     max_abs_error = float(np.max(np.abs(samples - model)))
+    peak_signal = float(np.max(np.abs(samples)))
     x_m, y_m, image = reconstruct(
         samples,
         dwell_s=float(meta["dwell_s"]),
@@ -432,16 +555,6 @@ def run_phase_encode(
     )
     if image.shape != samples.shape:
         raise RuntimeError("FFT shape left the acquisition shape")
-    magnitude = np.abs(image)
-    records = _object_records(
-        objects,
-        x_m,
-        y_m,
-        magnitude,
-        fov_y_m=float(fov_y_m),
-        delta_x_m=float(meta["delta_x_m"]),
-        delta_y_m=float(meta["delta_y_m"]),
-    )
     return {
         "seed": int(seed),
         "sequence": seq,
@@ -451,17 +564,102 @@ def run_phase_encode(
         "kx_adc_per_m": kx_adc,
         "ky_adc_per_m": ky_adc,
         "ky_line_per_m": ky_line,
+        "ky_area_per_m": areas,
+        "ky_area_max_abs_error": float(np.max(np.abs(ky_line - areas))),
         "x_m": x_m,
         "y_m": y_m,
         "image": image,
-        "magnitude": magnitude,
+        "magnitude": np.abs(image),
         "measured_dwell_s": float(np.median(np.diff(time_s))),
         "flip_rad": flip_rad,
         "gradient_moment_max_abs": grad_max,
         "max_abs_error": max_abs_error,
-        "objects": records,
+        "max_rel_error": max_abs_error / peak_signal,
+        "n_isochromats": len(spins),
         "versions": _package_versions(),
     }
+
+
+def run_phase_encode(
+    *,
+    seed: int = DEMO_SEED,
+    regions: Sequence[WaterRegion] = MAIN_REGIONS,
+    n_read: int = N_READ,
+    n_phase: int = N_PHASE,
+    dwell_s: float = DWELL_S,
+    fov_x_m: float = FOV_X_M,
+    fov_y_m: float = FOV_Y_M,
+    seq_path: Path | None = None,
+) -> dict:
+    """Simulate one Cartesian phase-encode loop of ``regions`` and FFT it."""
+    regions = tuple(regions)
+    spins = tuple(spin for region in regions for spin in region_isochromats(region))
+    result = _acquire(
+        spins,
+        seed=seed,
+        n_read=n_read,
+        n_phase=n_phase,
+        dwell_s=dwell_s,
+        fov_x_m=fov_x_m,
+        fov_y_m=fov_y_m,
+        seq_path=seq_path,
+    )
+    result["regions"] = _region_records(
+        regions,
+        result["x_m"],
+        result["y_m"],
+        result["magnitude"],
+        fov_y_m=float(fov_y_m),
+    )
+    return result
+
+
+def phase_of_isochromat(result: dict, *, name: str, x_m: float, y_m: float) -> dict:
+    """Phase of one spin versus ky, compared with −2π (kx x + ky y)."""
+    mid = int(np.argmin(np.abs(result["kx_adc_per_m"][0])))
+    kx = np.asarray(result["kx_adc_per_m"][:, mid], dtype=np.float64)
+    ky = np.asarray(result["ky_line_per_m"], dtype=np.float64)
+    predicted = -2.0 * np.pi * (kx * float(x_m) + ky * float(y_m))
+    measured = np.angle(np.asarray(result["signal"][:, mid]))
+    # Wrapped residual. A multiple of 2π is the same phase.
+    residual = np.angle(np.exp(1j * (measured - predicted)))
+    aligned = predicted + residual
+    slope = float(np.polyfit(ky, aligned, 1)[0])
+    return {
+        "name": name,
+        "x_m": float(x_m),
+        "y_m": float(y_m),
+        "kx_sample_per_m": float(result["kx_adc_per_m"][0, mid]),
+        "max_abs_phase_error_rad": float(np.max(np.abs(residual))),
+        "slope_rad_m": slope,
+        "expected_slope_rad_m": float(-2.0 * np.pi * float(y_m)),
+        "ky_per_m": ky,
+        "phase_rad": aligned,
+        "predicted_phase_rad": predicted,
+    }
+
+
+def run_reference_spin(
+    *,
+    name: str,
+    x_m: float,
+    y_m: float,
+    seed: int = DEMO_SEED,
+    fov_y_m: float = FOV_Y_M,
+) -> dict:
+    """One water isochromat, used to read the phase carried by ky."""
+    result = _acquire(
+        (Isochromat(float(x_m), float(y_m), 1.0),),
+        seed=seed,
+        n_read=N_READ,
+        n_phase=N_PHASE,
+        dwell_s=DWELL_S,
+        fov_x_m=FOV_X_M,
+        fov_y_m=float(fov_y_m),
+        seq_path=None,
+    )
+    result["phase"] = phase_of_isochromat(result, name=name, x_m=float(x_m), y_m=float(y_m))
+    return result
 
 
 def _cm(x_m: float) -> str:
@@ -519,17 +717,48 @@ def _draw_fov(ax, fov_x_cm: float, fov_y_cm: float) -> None:
     )
 
 
-def _label_offsets(name: str) -> tuple[float, float, str, str]:
-    table = {
-        "x-4_y-2": (-0.35, -0.55, "right", "top"),
-        "x0_y0": (0.30, 0.35, "left", "bottom"),
-        "x+3_y+4": (0.30, 0.30, "left", "bottom"),
-        "x+2_y+10": (0.35, 0.15, "left", "bottom"),
-        "x-4_y-3": (-0.30, -0.45, "right", "top"),
-        "x0_y+3": (0.30, 0.30, "left", "bottom"),
-        "x+3_y+6": (0.35, 0.25, "left", "bottom"),
-    }
-    return table[name]
+def _shape_patch(record: dict, y_m: float, **kwargs):
+    x_cm = float(record["x_m"]) * 100.0
+    y_cm = float(y_m) * 100.0
+    kind = record["kind"]
+    if kind == "disk":
+        return Circle((x_cm, y_cm), float(record["radius_m"]) * 100.0, **kwargs)
+    if kind == "ellipse":
+        return Ellipse(
+            (x_cm, y_cm),
+            float(record["semi_x_m"]) * 200.0,
+            float(record["semi_y_m"]) * 200.0,
+            **kwargs,
+        )
+    if kind == "rectangle":
+        width_cm = float(record["width_m"]) * 100.0
+        height_cm = float(record["height_m"]) * 100.0
+        return Rectangle(
+            (x_cm - 0.5 * width_cm, y_cm - 0.5 * height_cm),
+            width_cm,
+            height_cm,
+            **kwargs,
+        )
+    raise ValueError(f"unknown region kind {kind}")
+
+
+def _outline(ax, record: dict, y_m: float) -> None:
+    ax.add_patch(_shape_patch(record, y_m, fill=False, ec="#111111", lw=2.2, zorder=5))
+    ax.add_patch(_shape_patch(record, y_m, fill=False, ec="white", lw=1.15, zorder=6))
+
+
+def _label(ax, x_cm: float, y_cm: float, text: str, color: str, *, ha: str = "center", va: str = "center") -> None:
+    ax.text(
+        x_cm,
+        y_cm,
+        text,
+        color=color,
+        fontsize=7.5,
+        ha=ha,
+        va=va,
+        zorder=7,
+        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
+    )
 
 
 def render_f1_sequence(path: Path, result: dict) -> None:
@@ -624,6 +853,14 @@ def render_f1_sequence(path: Path, result: dict) -> None:
         fontsize=8,
         color="#2a7a3a",
     )
+    ax.text(
+        0.02,
+        0.08,
+        r"$k_y = (\gamma/2\pi)\int G_y\,dt$",
+        transform=ax.transAxes,
+        fontsize=8,
+        color="#5c4d82",
+    )
 
     ax = axes[2]
     ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
@@ -713,25 +950,23 @@ def render_f2_kspace_lines(path: Path, result: dict) -> None:
     counts = (1, max(2, n_phase // 4), n_phase)
     cmap = plt.cm.magma.copy()
     cmap.set_bad("#f3f3f3")
-    vmax = float(np.max(magnitude))
-
     plt.close("all")
     fig, axes = plt.subplots(
         1, 3, figsize=(12.6, 4.9), dpi=120, sharex=True, sharey=True, layout="constrained"
     )
-    image_artist = None
     for ax, count in zip(axes, counts):
         shown = np.array(magnitude, dtype=np.float64)
         shown[int(count) :] = np.nan
         # Acquisition order is +ky first and +kx first. Flip so +k is up/right.
         shown = shown[::-1, ::-1]
-        image_artist = ax.imshow(
+        panel_max = float(np.max(magnitude[: int(count)]))
+        ax.imshow(
             shown,
             origin="lower",
             extent=extent,
             cmap=cmap,
             vmin=0.0,
-            vmax=vmax,
+            vmax=panel_max,
             interpolation="nearest",
             aspect="equal",
         )
@@ -758,9 +993,9 @@ def render_f2_kspace_lines(path: Path, result: dict) -> None:
         color="#222222",
         bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.88),
     )
-    fig.colorbar(image_artist, ax=axes.ravel().tolist(), fraction=0.046, pad=0.02, label="|simulated ADC|")
     fig.suptitle(
-        "F2  From one line to the k-space plane\nlines are added from +ky toward −ky",
+        "F2  From one line to the k-space plane\n"
+        "lines are added from +ky toward −ky. Each panel is scaled to its own maximum.",
         fontsize=12,
     )
     fig.savefig(path, dpi=120)
@@ -789,91 +1024,58 @@ def _show_image(ax, result: dict, *, vmax: float):
     return artist
 
 
-def _mark_object(ax, rod: dict, *, wrapped: bool) -> None:
-    color = OBJECT_COLOR[rod["name"]]
-    x_hat = float(rod["x_reconstructed_cm"])
-    y_hat = float(rod["y_reconstructed_cm"])
-    ax.plot(x_hat, y_hat, marker="+", color="white", ms=7, mew=1.1, zorder=5)
-    if not wrapped:
-        dx, dy, ha, va = _label_offsets(rod["name"])
-        ax.text(
-            x_hat + dx,
-            y_hat + dy,
-            f"({_cm(rod['x_m'])}, {_cm(rod['y_m'])}) cm",
-            color=color,
-            fontsize=7.5,
-            ha=ha,
-            va=va,
-            zorder=6,
-            bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.88),
-        )
-
-
 def render_f3_fov(path: Path, wide: dict, narrow: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     vmax = max(float(np.max(wide["magnitude"])), float(np.max(narrow["magnitude"])))
     plt.close("all")
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.7), dpi=120, layout="constrained")
-    panels = (
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.8), dpi=120, layout="constrained")
+    artist = None
+    for ax, result, title in (
         (axes[0], wide, "FOV$_y$ = 16 cm"),
         (axes[1], narrow, "FOV$_y$ = 8 cm"),
-    )
-    artist = None
-    for ax, result, title in panels:
+    ):
         artist = _show_image(ax, result, vmax=vmax)
         meta = result["meta"]
         delta_ky = float(meta["delta_ky_per_m"])
-        ax.set_title(f"{title}\nΔky = {delta_ky:+.2f} 1/m".replace("-", "−"))
+        delta_y_mm = float(meta["delta_y_m"]) * 1e3
+        ax.set_title(
+            f"{title}\nΔky = {delta_ky:+.2f} 1/m,  Δy = {delta_y_mm:.1f} mm".replace("-", "−")
+        )
         ax.set_xlabel("x (cm), frequency encode")
         ax.set_xlim(-9.2, 9.2)
         ax.set_ylim(-9.2, 9.2)
-        wrap = next(rod for rod in result["objects"] if rod["name"] == "x+3_y+6")
-        outside = abs(float(wrap["y_cm"]) - float(wrap["y_reconstructed_cm"])) > 0.2
-        for rod in result["objects"]:
-            if rod["name"] == "x+3_y+6" and outside:
-                continue
-            _mark_object(ax, rod, wrapped=False)
-        if outside:
-            ax.plot(
-                float(wrap["x_cm"]),
-                float(wrap["y_cm"]),
-                marker="x",
-                color="#DD8452",
-                ms=8,
-                mew=1.4,
-                zorder=5,
-            )
+        bar = next(region for region in result["regions"] if region["name"] == "bar")
+        wrapped = abs(float(bar["y_m"]) - float(bar["y_wrapped_m"])) > 1e-6
+        for region in result["regions"]:
+            y_draw = float(region["y_wrapped_m"]) if region["name"] == "bar" else float(region["y_m"])
+            _outline(ax, region, y_draw)
+        _label(ax, -5.0, -4.2, "disk (−5.0, −2.0) cm", REGION_COLOR["disk"])
+        _label(ax, 6.5, 1.5, "ellipse", REGION_COLOR["ellipse"], ha="left")
+        if wrapped:
+            ax.plot(float(bar["x_cm"]), float(bar["y_cm"]), marker="x", color="#C44E52", ms=8, mew=1.4, zorder=6)
             ax.annotate(
                 "",
-                xy=(float(wrap["x_reconstructed_cm"]), float(wrap["y_reconstructed_cm"])),
-                xytext=(float(wrap["x_cm"]), float(wrap["y_cm"])),
-                arrowprops=dict(arrowstyle="->", color="#DD8452", lw=1.2),
-                zorder=5,
+                xy=(float(bar["x_cm"]), float(bar["y_wrapped_cm"])),
+                xytext=(float(bar["x_cm"]), float(bar["y_cm"])),
+                arrowprops=dict(arrowstyle="->", color="#C44E52", lw=1.2),
+                zorder=6,
             )
-            ax.text(
-                float(wrap["x_cm"]) + 0.35,
-                7.4,
-                f"+6.0 cm wraps to {_cm(wrap['y_reconstructed_m'])} cm\nx stays {_cm(wrap['x_m'])} cm",
-                color="#DD8452",
-                fontsize=8,
-                va="top",
+            _label(
+                ax,
+                -7.2,
+                6.6,
+                f"+6.0 cm wraps to {_cm(bar['y_reconstructed_m'])} cm\nx stays {_cm(bar['x_m'])} cm",
+                "#C44E52",
+                ha="left",
             )
-            _mark_object(ax, wrap, wrapped=True)
         else:
-            ax.text(
-                -7.4,
-                6.2,
-                "+6.0 cm stays at +6.0 cm",
-                fontsize=8,
-                color="#333333",
-                bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
-            )
+            _label(ax, 0.5, 7.7, "bar stays at y = +6.0 cm", REGION_COLOR["bar"])
     axes[0].set_ylabel("y (cm), phase encode")
     fig.colorbar(artist, ax=axes.ravel().tolist(), fraction=0.046, pad=0.02, label="|FFT|")
     fig.suptitle(
         "F3  Phase-encode field of view\n"
-        r"FOV$_y$ = 1/|Δ$k_y$|.  FOV$_x$ stays 16 cm.  No apodization, no zero-fill.",
+        r"FOV$_y$ = 1/|Δ$k_y$|.  Δy = FOV$_y$ / $N_y$.  Δx stays 5.0 mm.  No apodization, no zero-fill.",
         fontsize=12,
     )
     fig.savefig(path, dpi=120)
@@ -884,110 +1086,183 @@ def render_f4_alias(path: Path, result: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     meta = result["meta"]
-    extra = next(rod for rod in result["objects"] if rod["name"] == "x+2_y+10")
+    extra = next(region for region in result["regions"] if region["name"] == "alias_disk")
     plt.close("all")
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.8), dpi=120, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.9), dpi=120, layout="constrained")
 
     ax = axes[0]
     _draw_fov(ax, float(meta["fov_x_m"]) * 100.0, float(meta["fov_y_m"]) * 100.0)
-    for rod in result["objects"]:
-        color = OBJECT_COLOR[rod["name"]]
-        ax.scatter(
-            [float(rod["x_cm"])],
-            [float(rod["y_cm"])],
-            s=36,
-            color=color,
-            zorder=3,
+    for region in result["regions"]:
+        color = REGION_COLOR[region["name"]]
+        ax.add_patch(
+            _shape_patch(
+                region,
+                float(region["y_m"]),
+                facecolor=color,
+                edgecolor=color,
+                alpha=0.9,
+                lw=0.6,
+                zorder=3,
+            )
         )
-        dx, dy, ha, va = _label_offsets(rod["name"])
-        ax.text(
-            float(rod["x_cm"]) + dx,
-            float(rod["y_cm"]) + dy,
-            f"({_cm(rod['x_m'])}, {_cm(rod['y_m'])}) cm",
-            color=color,
-            fontsize=7.5,
-            ha=ha,
-            va=va,
+    ax.add_patch(
+        _shape_patch(
+            extra,
+            float(extra["y_wrapped_m"]),
+            fill=False,
+            ec="#DD8452",
+            lw=1.2,
+            zorder=5,
         )
+    )
     ax.annotate(
         "",
         xy=(float(extra["x_cm"]), float(extra["y_wrapped_cm"])),
         xytext=(float(extra["x_cm"]), float(extra["y_cm"])),
         arrowprops=dict(arrowstyle="->", color="#DD8452", lw=1.15),
     )
-    ax.plot(
-        float(extra["x_cm"]),
-        float(extra["y_wrapped_cm"]),
-        marker="o",
-        mfc="none",
-        mec="#DD8452",
-        ms=8,
-        zorder=4,
-    )
-    ax.text(
-        float(extra["x_cm"]) + 0.4,
-        2.0,
-        "+10.0 cm wraps to −6.0 cm\nx stays +2.0 cm",
-        color="#DD8452",
-        fontsize=8,
-        va="center",
+    _label(ax, -5.0, -4.3, "disk", REGION_COLOR["disk"])
+    _label(ax, 4.0, 4.0, "ellipse", REGION_COLOR["ellipse"])
+    _label(ax, 0.5, 7.6, "bar", REGION_COLOR["bar"])
+    _label(ax, 4.6, 10.6, "disk at y = +10.0 cm", REGION_COLOR["alias_disk"], ha="right")
+    _label(
+        ax,
+        2.2,
+        8.2,
+        "+10.0 cm wraps to −6.0 cm\nx stays +6.5 cm",
+        "#DD8452",
+        ha="left",
     )
     ax.set_xlim(-9.0, 9.5)
-    ax.set_ylim(-9.0, 12.0)
+    ax.set_ylim(-9.0, 12.2)
     ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("x (cm), frequency encode")
     ax.set_ylabel("y (cm), phase encode")
-    ax.set_title(f"Prescribed positions, FOV = {float(meta['fov_y_m']) * 100:.0f} cm")
-    ax.text(-7.3, -6.4, "dashed box is the FOV", fontsize=8, color="#4C72B0")
+    ax.set_title(f"Prescribed water regions, FOV = {float(meta['fov_y_m']) * 100:.0f} cm")
+    ax.text(-7.6, -7.6, "dashed box is the FOV", fontsize=8, color="#4C72B0")
 
     ax = axes[1]
     artist = _show_image(ax, result, vmax=float(np.max(result["magnitude"])))
-    for rod in result["objects"]:
-        moved = abs(float(rod["y_cm"]) - float(rod["y_reconstructed_cm"])) > 0.2
-        if moved:
-            continue
-        _mark_object(ax, rod, wrapped=False)
-    ax.plot(
-        float(extra["x_cm"]),
-        float(extra["y_cm"]),
-        marker="x",
-        color="#DD8452",
-        ms=8,
-        mew=1.4,
-        zorder=5,
-    )
+    for region in result["regions"]:
+        _outline(ax, region, float(region["y_wrapped_m"]))
+    ax.plot(float(extra["x_cm"]), float(extra["y_cm"]), marker="x", color="#DD8452", ms=8, mew=1.4, zorder=6)
     ax.annotate(
         "",
-        xy=(float(extra["x_reconstructed_cm"]), float(extra["y_reconstructed_cm"])),
-        xytext=(float(extra["x_cm"]), float(extra["y_cm"])),
+        xy=(float(extra["x_cm"]), float(extra["y_wrapped_cm"]) + 1.15),
+        xytext=(float(extra["x_cm"]), min(float(extra["y_cm"]), 11.4)),
         arrowprops=dict(arrowstyle="->", color="#DD8452", lw=1.15),
-        zorder=5,
+        zorder=6,
     )
-    ax.text(
-        float(extra["x_reconstructed_cm"]) + 0.35,
-        float(extra["y_reconstructed_cm"]) - 0.15,
-        f"{_cm(extra['y_reconstructed_m'])} cm",
-        color="#DD8452",
-        fontsize=8,
-        va="top",
-        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.9),
-    )
+    _label(ax, -5.0, -4.3, "disk", REGION_COLOR["disk"])
+    _label(ax, 4.0, 3.9, "ellipse", REGION_COLOR["ellipse"])
+    _label(ax, 0.5, 7.6, "bar", REGION_COLOR["bar"])
+    _label(ax, 6.5, -7.7, "−6.0 cm", "#DD8452")
     ax.set_xlim(-9.0, 9.5)
-    ax.set_ylim(-9.0, 12.0)
+    ax.set_ylim(-9.0, 12.2)
     ax.set_xlabel("x (cm), frequency encode")
     ax.set_ylabel("y (cm), phase encode")
     ax.set_title("|FFT| of the Cartesian samples")
     ax.text(
-        -7.3,
-        6.2,
+        0.03,
+        0.97,
         "no apodization, no zero-fill",
+        transform=ax.transAxes,
         fontsize=8,
-        color="#333333",
+        color="#222222",
+        va="top",
         bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
     )
     fig.colorbar(artist, ax=ax, fraction=0.046, pad=0.02, label="|FFT|")
     fig.suptitle(
-        "F4  Aliasing along phase encode\n+10.0 cm along y appears at −6.0 cm; x stays +2.0 cm",
+        "F4  Aliasing along phase encode\n"
+        "+10.0 cm along y appears at −6.0 cm; x stays +6.5 cm",
+        fontsize=12,
+    )
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def render_f5_phase(path: Path, probes: Sequence[dict], wide: dict, narrow: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    colors = ("#4C72B0", "#C44E52")
+    plt.close("all")
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.2), dpi=120, layout="constrained")
+
+    ax = axes[0]
+    for probe, color in zip(probes, colors):
+        phase = probe["phase"]
+        y_cm = float(phase["y_m"]) * 100.0
+        label = f"y = {y_cm:+.1f} cm".replace("-", "−")
+        ax.plot(phase["ky_per_m"], phase["predicted_phase_rad"], color=color, lw=1.3, label=label)
+        ax.plot(
+            phase["ky_per_m"],
+            phase["phase_rad"],
+            linestyle="none",
+            marker="o",
+            mfc="none",
+            mec=color,
+            ms=4.5,
+            mew=1.0,
+        )
+    ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
+    ax.axvline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
+    ax.set_xlabel(r"$k_y$ (1/m)")
+    ax.set_ylabel("phase (rad)")
+    ax.legend(frameon=False, fontsize=8, title="one water isochromat, x = 0")
+    ax.set_title(r"phase $= -2\pi k_y y$")
+    ax.text(
+        0.03,
+        0.04,
+        "open circles: simulated ADC\nline: −2π ky y",
+        transform=ax.transAxes,
+        fontsize=8,
+        color="#333333",
+        va="bottom",
+    )
+
+    ax = axes[1]
+    limit = 210.0
+    ax.plot([-limit, limit], [-limit, limit], ls="--", color="#888888", lw=1.0, zorder=0)
+    ax.plot(
+        wide["ky_area_per_m"],
+        wide["ky_line_per_m"],
+        linestyle="none",
+        marker="o",
+        mfc="none",
+        mec="#4C72B0",
+        ms=5,
+        label="FOV$_y$ = 16 cm",
+    )
+    ax.plot(
+        narrow["ky_area_per_m"],
+        narrow["ky_line_per_m"],
+        linestyle="none",
+        marker="s",
+        mfc="none",
+        mec="#C44E52",
+        ms=4,
+        label="FOV$_y$ = 8 cm",
+    )
+    ax.set_xlim(-limit, limit)
+    ax.set_ylim(-limit, limit)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel(r"$(\gamma/2\pi)\int G_y\,dt$ (1/m)")
+    ax.set_ylabel(r"played $k_y$ (1/m)")
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title("blip area sets ky")
+    ax.text(
+        0.04,
+        0.96,
+        "8 cm FOV reaches twice |ky|",
+        transform=ax.transAxes,
+        fontsize=8,
+        color="#333333",
+        va="top",
+    )
+    fig.suptitle(
+        "F5  Phase follows ky · y, and ky is the gradient area\n"
+        r"Δy = FOV$_y$ / $N_y$: 5.0 mm at 16 cm, 2.5 mm at 8 cm",
         fontsize=12,
     )
     fig.savefig(path, dpi=120)
@@ -1020,30 +1295,74 @@ def _acquisition_summary(result: dict) -> dict:
         "recovery_s": meta["recovery_s"],
         "tr_s": meta["tr_s"],
         "max_abs_model_error": result["max_abs_error"],
+        "max_rel_model_error": result["max_rel_error"],
+        "ky_area_max_abs_error": result["ky_area_max_abs_error"],
+        "n_isochromats": result["n_isochromats"],
         "gradient_moment_max_abs": result["gradient_moment_max_abs"],
-        "objects": result["objects"],
+        "regions": result["regions"],
     }
+
+
+def _phase_summary(probe: dict) -> dict:
+    phase = probe["phase"]
+    return {
+        "name": phase["name"],
+        "x_m": phase["x_m"],
+        "y_m": phase["y_m"],
+        "kx_sample_per_m": phase["kx_sample_per_m"],
+        "max_abs_phase_error_rad": phase["max_abs_phase_error_rad"],
+        "slope_rad_m": phase["slope_rad_m"],
+        "expected_slope_rad_m": phase["expected_slope_rad_m"],
+        "max_rel_model_error": probe["max_rel_error"],
+    }
+
+
+def _phantom_summary(regions: Sequence[WaterRegion]) -> list[dict]:
+    rows = []
+    for region in regions:
+        spins = region_isochromats(region)
+        rows.append(
+            {
+                "name": region.name,
+                "kind": region.kind,
+                "x_m": float(region.x_m),
+                "y_m": float(region.y_m),
+                "x_cm": region.x_cm,
+                "y_cm": region.y_cm,
+                "radius_m": float(region.radius_m),
+                "semi_x_m": float(region.semi_x_m),
+                "semi_y_m": float(region.semi_y_m),
+                "width_m": float(region.width_m),
+                "height_m": float(region.height_m),
+                "PD": float(region.pd),
+                "T2_s": float(region.t2_s),
+                "n_isochromats": len(spins),
+                "sample_com_x_m": float(np.mean([spin.x_m for spin in spins])),
+                "sample_com_y_m": float(np.mean([spin.y_m for spin in spins])),
+            }
+        )
+    return rows
 
 
 def teaching_document(bundle: dict) -> dict:
     main = bundle["main"]
     meta = main["meta"]
-    wide = bundle["fov_wide"]
     narrow = bundle["fov_narrow"]
     alias = bundle["alias"]
-    extra = next(rod for rod in alias["objects"] if rod["name"] == "x+2_y+10")
-    outside = next(rod for rod in narrow["objects"] if rod["name"] == "x+3_y+6")
-    stayed = next(rod for rod in wide["objects"] if rod["name"] == "x+3_y+6")
-    anchor = next(obj for obj in MAIN_OBJECTS if obj.name == "x+3_y+4")
+    extra = next(region for region in alias["regions"] if region["name"] == "alias_disk")
+    outside = next(region for region in narrow["regions"] if region["name"] == "bar")
+    stayed = next(region for region in main["regions"] if region["name"] == "bar")
+    disk = next(region for region in MAIN_REGIONS if region.name == "disk")
     localization = one_line_localization(
         main["signal"],
         main["x_m"],
         main["y_m"],
-        x_expected_m=anchor.x_m,
-        y_expected_m=anchor.y_m,
+        x_expected_m=disk.x_m,
+        y_expected_m=disk.y_m,
         dwell_s=float(meta["dwell_s"]),
         g_abs_t_per_m=float(meta["g_abs_T_per_m"]),
         fov_y_m=float(meta["fov_y_m"]),
+        name=disk.name,
     )
     return {
         "method": "phase_encoding_cartesian_lines_mrzero_fft",
@@ -1052,8 +1371,9 @@ def teaching_document(bundle: dict) -> dict:
             "The k-space figures are MRzero isochromat_sim ADC samples from a "
             "pypulseq phase-encode loop. The position figures are the magnitude "
             "of a NumPy 2D FFT of those samples, with no apodization and no "
-            "zero-filling. The discrete-object sum along the played trajectory "
-            "is a check only and is not drawn."
+            "zero-filling. ky is the phase-encode blip area. The phase of one "
+            "water isochromat at x = 0 is -2π ky y. The discrete-isochromat sum "
+            "along the played trajectory is a check only and is not drawn."
         ),
         "title_zh": TITLE_ZH,
         "seed": int(main["seed"]),
@@ -1061,6 +1381,14 @@ def teaching_document(bundle: dict) -> dict:
         "parameters_note": PARAMETERS_NOTE,
         "sign_convention": SIGN_CONVENTION,
         "fov_formula": FOV_FORMULA,
+        "phantom": {
+            "sample_spacing_m": SAMPLE_SPACING_M,
+            "sample_rule": (
+                "Cartesian lattice centered on each region. A point is kept "
+                "when it lies inside the disk, the ellipse, or the rectangle."
+            ),
+            "regions": _phantom_summary(ALIAS_REGIONS),
+        },
         "simulation": {
             "engine": "MRzeroCore.isochromat_sim",
             "builder": "fid_to_image.sequences.phase_encode_cartesian",
@@ -1083,11 +1411,12 @@ def teaching_document(bundle: dict) -> dict:
                 "T1=1.0 s is a placeholder. A 15 s wait after each readout "
                 "returns the next excitation to equilibrium."
             ),
-            "chemical_shift": "All objects are water at 4.70 ppm = 0 Hz.",
+            "chemical_shift": "All regions are water at 4.70 ppm = 0 Hz.",
         },
         "gradient": {
             "readout_formula": "FOV_x = BW / ((gamma/2pi) |Gx|), BW = 1/dwell",
-            "phase_formula": "ky[n] = (Ny/2 - 1/2 - n) / FOV_y, FOV_y = 1/|delta_ky|",
+            "phase_formula": "ky = (gamma/2pi) * integral Gy dt = (Ny/2 - 1/2 - n) / FOV_y",
+            "pixel_formula": "delta_y = FOV_y / Ny",
             "g_abs_T_per_m": meta["g_abs_T_per_m"],
             "g_abs_mT_per_m": meta["g_abs_mT_per_m"],
             "readout_amplitude_Hz_per_m": meta["readout_amplitude_Hz_per_m"],
@@ -1115,6 +1444,8 @@ def teaching_document(bundle: dict) -> dict:
             "gy_last_mT_per_m": meta["gy_steps"][-1]["amplitude_mT_per_m"],
             "gy_first_area_per_m": meta["gy_steps"][0]["area_per_m"],
             "gy_duration_s": meta["gy_duration_s"],
+            "ky_area_max_abs_error_per_m": main["ky_area_max_abs_error"],
+            "narrow_ky_area_max_abs_error_per_m": narrow["ky_area_max_abs_error"],
             "recovery_s": meta["recovery_s"],
             "tr_s": meta["tr_s"],
         },
@@ -1126,21 +1457,29 @@ def teaching_document(bundle: dict) -> dict:
             "image_shape": [int(main["image"].shape[0]), int(main["image"].shape[1])],
             "x_axis": "x = f_fft / ((gamma/2pi) |Gx|), plateau Gx = -|Gx|",
             "y_axis": "y = nu_y * FOV_y, nu_y = fftshift(fftfreq(Ny))",
+            "delta_y_formula": "delta_y = FOV_y / Ny",
+            "delta_y_16cm_m": float(meta["delta_y_m"]),
+            "delta_y_8cm_m": float(narrow["meta"]["delta_y_m"]),
+            "delta_x_m": float(meta["delta_x_m"]),
         },
         "main": _acquisition_summary(main),
         "one_line": localization,
+        "phase_probes": [_phase_summary(probe) for probe in bundle["probes"]],
         "fov_compare": {
             "g_readout_T_per_m": meta["g_abs_T_per_m"],
-            "formula": "FOV_y = 1/|delta_ky|; doubling |delta_ky| halves FOV_y",
-            "fov_y_16cm": _acquisition_summary(wide),
+            "formula": "FOV_y = 1/|delta_ky|; doubling |delta_ky| halves FOV_y and halves delta_y",
+            "fov_y_16cm": _acquisition_summary(main),
             "fov_y_8cm": _acquisition_summary(narrow),
             "wide_y": {
+                "name": stayed["name"],
                 "true_y_m": stayed["y_m"],
                 "true_y_cm": stayed["y_cm"],
+                "true_x_m": stayed["x_m"],
                 "reconstructed_y_m": stayed["y_reconstructed_m"],
                 "reconstructed_x_m": stayed["x_reconstructed_m"],
             },
             "narrow_wrap": {
+                "name": outside["name"],
                 "true_y_m": outside["y_m"],
                 "true_y_cm": outside["y_cm"],
                 "wrapped_y_m": outside["y_wrapped_m"],
@@ -1152,6 +1491,7 @@ def teaching_document(bundle: dict) -> dict:
             },
         },
         "phase_alias": {
+            "name": extra["name"],
             "true_y_m": extra["y_m"],
             "true_y_cm": extra["y_cm"],
             "true_x_m": extra["x_m"],
@@ -1178,28 +1518,34 @@ def run_all_figures(*, seed: int = DEMO_SEED, out_dir: Path) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    main = run_phase_encode(seed=seed, objects=MAIN_OBJECTS, fov_y_m=FOV_Y_M)
+    main = run_phase_encode(seed=seed, regions=MAIN_REGIONS, fov_y_m=FOV_Y_M)
     render_f1_sequence(out_dir / "phase_encoding_sequence.png", main)
     render_f2_kspace_lines(out_dir / "phase_encoding_kspace_lines.png", main)
 
-    wide = run_phase_encode(seed=seed, objects=FOV_OBJECTS, fov_y_m=FOV_Y_M)
-    narrow = run_phase_encode(seed=seed, objects=FOV_OBJECTS, fov_y_m=FOV_Y_NARROW_M)
-    render_f3_fov(out_dir / "phase_encoding_fov_wrap.png", wide, narrow)
+    narrow = run_phase_encode(seed=seed, regions=MAIN_REGIONS, fov_y_m=FOV_Y_NARROW_M)
+    render_f3_fov(out_dir / "phase_encoding_fov_wrap.png", main, narrow)
 
-    alias = run_phase_encode(seed=seed, objects=ALIAS_OBJECTS, fov_y_m=FOV_Y_M)
+    alias = run_phase_encode(seed=seed, regions=ALIAS_REGIONS, fov_y_m=FOV_Y_M)
     render_f4_alias(out_dir / "phase_encoding_alias.png", alias)
+
+    probes = [
+        run_reference_spin(name=name, x_m=x_m, y_m=y_m, seed=seed)
+        for name, x_m, y_m in PHASE_PROBES
+    ]
+    render_f5_phase(out_dir / "phase_encoding_phase.png", probes, main, narrow)
 
     figure_names = [
         "phase_encoding_sequence.png",
         "phase_encoding_kspace_lines.png",
         "phase_encoding_fov_wrap.png",
         "phase_encoding_alias.png",
+        "phase_encoding_phase.png",
     ]
     bundle = {
         "main": main,
-        "fov_wide": wide,
         "fov_narrow": narrow,
         "alias": alias,
+        "probes": probes,
         "figure_names": figure_names,
     }
     write_json(out_dir / "phase_encoding.json", teaching_document(bundle))
