@@ -26,7 +26,41 @@ import matplotlib.pyplot as plt
 import MRzeroCore as mr0
 import numpy as np
 import torch
+from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Ellipse, Rectangle
+
+# Shared figure style. Applied around the five renderers so other demos
+# keep their own Matplotlib settings.
+_RC = {
+    "font.family": "DejaVu Sans",
+    "font.size": 9,
+    "axes.labelsize": 9,
+    "axes.titlesize": 10,
+    "axes.linewidth": 0.6,
+    "axes.edgecolor": "#3a3a3a",
+    "axes.labelcolor": "#1a1a1a",
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+    "xtick.major.size": 3.0,
+    "ytick.major.size": 3.0,
+    "xtick.major.width": 0.5,
+    "ytick.major.width": 0.5,
+    "xtick.color": "#3a3a3a",
+    "ytick.color": "#3a3a3a",
+    "text.color": "#1a1a1a",
+    "figure.facecolor": "white",
+    "savefig.facecolor": "white",
+    "axes.facecolor": "white",
+    "legend.fontsize": 8,
+    "axes.titlepad": 7,
+}
+BLUE = "#4C72B0"
+GREEN = "#3E8C57"
+RED = "#C44E52"
+PURPLE = "#6C5B8A"
+ORANGE = "#D08A4C"
+INK = "#1a1a1a"
+MUTED = "#5c5c5c"
 
 from fid_to_image.fid_spectrum import (
     B0_TESLA,
@@ -700,6 +734,46 @@ def _trap_vertices(t0: float, amplitude: float, rise: float, flat: float, fall: 
     return np.asarray(times), np.asarray(values)
 
 
+def _polish(ax) -> None:
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.6)
+        spine.set_color("#3a3a3a")
+    ax.tick_params(width=0.5, length=3.0, color="#3a3a3a", labelsize=8)
+
+
+def _arrow(color: str) -> dict:
+    return dict(
+        arrowstyle="-|>",
+        color=color,
+        lw=0.9,
+        mutation_scale=8,
+        shrinkA=0,
+        shrinkB=0,
+    )
+
+
+def _show_bins(ax, values, extent, *, cmap, vmin, vmax):
+    """One cell per sample. No interpolation."""
+    values = np.asarray(values, dtype=np.float64)
+    ny, nx = values.shape
+    x0, x1, y0, y1 = extent
+    xe = np.linspace(x0, x1, nx + 1)
+    ye = np.linspace(y0, y1, ny + 1)
+    return ax.pcolormesh(
+        xe,
+        ye,
+        np.ma.masked_invalid(values),
+        cmap=cmap,
+        vmin=float(vmin),
+        vmax=float(vmax),
+        shading="flat",
+        linewidth=0.0,
+        antialiased=False,
+        rasterized=True,
+        zorder=1,
+    )
+
+
 def _draw_fov(ax, fov_x_cm: float, fov_y_cm: float) -> None:
     half_x = 0.5 * float(fov_x_cm)
     half_y = 0.5 * float(fov_y_cm)
@@ -743,8 +817,8 @@ def _shape_patch(record: dict, y_m: float, **kwargs):
 
 
 def _outline(ax, record: dict, y_m: float) -> None:
-    ax.add_patch(_shape_patch(record, y_m, fill=False, ec="#111111", lw=2.2, zorder=5))
-    ax.add_patch(_shape_patch(record, y_m, fill=False, ec="white", lw=1.15, zorder=6))
+    ax.add_patch(_shape_patch(record, y_m, fill=False, ec=INK, lw=0.9, zorder=5))
+    ax.add_patch(_shape_patch(record, y_m, fill=False, ec="white", lw=0.45, zorder=6))
 
 
 def _label(ax, x_cm: float, y_cm: float, text: str, color: str, *, ha: str = "center", va: str = "center") -> None:
@@ -753,11 +827,11 @@ def _label(ax, x_cm: float, y_cm: float, text: str, color: str, *, ha: str = "ce
         y_cm,
         text,
         color=color,
-        fontsize=7.5,
+        fontsize=8,
         ha=ha,
         va=va,
         zorder=7,
-        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#e2e2e2", lw=0.4, alpha=0.96),
     )
 
 
@@ -789,34 +863,53 @@ def render_f1_sequence(path: Path, result: dict) -> None:
     kx = _integrate_vertices(t_g, g_hz)
 
     gy_start = float(edges[1])
-    highlight = {0, int(meta["n_phase"]) // 2 - 1, int(meta["n_phase"]) - 1}
+    n_phase = int(meta["n_phase"])
+    # First line, the positive member of the central pair, and the last line.
+    shown = (
+        meta["gy_steps"][0],
+        meta["gy_steps"][n_phase // 2 - 1],
+        meta["gy_steps"][-1],
+    )
+    shown_index = {0, n_phase // 2 - 1, n_phase - 1}
+    styles = ("-", (0, (3.2, 1.4)), (0, (0.9, 1.3)))
     plt.close("all")
-    fig, axes = plt.subplots(5, 1, figsize=(9.6, 9.4), dpi=120, sharex=True)
+    fig, axes = plt.subplots(
+        5,
+        1,
+        figsize=(9.2, 7.6),
+        dpi=160,
+        sharex=True,
+        layout="constrained",
+        gridspec_kw={"height_ratios": [0.62, 1.25, 1.05, 0.42, 1.35]},
+    )
 
     ax = axes[0]
     rf0 = float(meta["rf_delay_s"]) * 1e3
     rf1 = (float(meta["rf_delay_s"]) + float(meta["rf_duration_s"])) * 1e3
-    ax.fill_between([rf0, rf1], [0.0, 0.0], [1.0, 1.0], color="#4C72B0", zorder=2)
-    ax.plot([rf0, rf0, rf1, rf1], [0.0, 1.0, 1.0, 0.0], color="#4C72B0", lw=1.2)
-    ax.set_ylim(-0.15, 1.45)
+    ax.fill_between([rf0, rf1], [0.0, 0.0], [1.0, 1.0], color=BLUE, alpha=0.22, lw=0, zorder=2)
+    ax.plot([rf0, rf0, rf1, rf1], [0.0, 1.0, 1.0, 0.0], color=BLUE, lw=1.05, zorder=3)
+    ax.set_ylim(-0.08, 1.28)
     ax.set_yticks([0.0, 1.0])
     ax.set_yticklabels(["0", "90°"])
     ax.set_ylabel("RF")
-    ax.text(rf1 + 0.05, 1.02, "200 µs, repeated", fontsize=8, color="#4C72B0", va="bottom")
     ax.text(
-        0.98,
-        0.12,
-        "15 s wait between excitations is not shown",
-        transform=ax.transAxes,
-        ha="right",
-        fontsize=8,
-        color="#333333",
+        rf1 + 0.08,
+        0.50,
+        "200 µs, repeated\n15 s wait between excitations is not shown",
+        fontsize=8.5,
+        color=INK,
+        va="center",
+        ha="left",
     )
 
     ax = axes[1]
-    ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
-    ax.axvspan(float(t_adc[0]) * 1e3, float(t_adc[-1]) * 1e3, color="#55A868", alpha=0.12, zorder=0)
+    ax.axhline(0.0, color="#c8c8c8", lw=0.6, zorder=0)
+    adc0 = float(t_adc[0]) * 1e3
+    adc1 = float(t_adc[-1]) * 1e3
+    ax.axvspan(adc0, adc1, color=GREEN, alpha=0.10, zorder=0)
     for index, step in enumerate(meta["gy_steps"]):
+        if index in shown_index:
+            continue
         times, values = _trap_vertices(
             gy_start,
             float(step["amplitude_Hz_per_m"]),
@@ -824,78 +917,93 @@ def render_f1_sequence(path: Path, result: dict) -> None:
             float(step["flat_s"]),
             float(step["fall_s"]),
         )
-        values_mt = values / gamma * 1e3
-        if index in highlight:
-            ax.plot(times * 1e3, values_mt, color="#8172B3", lw=1.5, zorder=3)
-        else:
-            ax.plot(times * 1e3, values_mt, color="#8172B3", lw=0.8, alpha=0.45, zorder=2)
-    first = meta["gy_steps"][0]
-    last = meta["gy_steps"][-1]
-    central = meta["gy_steps"][int(meta["n_phase"]) // 2 - 1]
-    label_x = float(edges[2]) * 1e3 + 0.06
-    for step, va in ((first, "bottom"), (central, "bottom"), (last, "top")):
-        ax.text(
-            label_x,
-            float(step["amplitude_mT_per_m"]),
-            f"{float(step['ky_per_m']):+.3f} 1/m".replace("-", "−"),
-            fontsize=7,
-            color="#5c4d82",
-            va=va,
+        ax.plot(times * 1e3, values / gamma * 1e3, color=PURPLE, lw=0.45, alpha=0.16, zorder=1)
+    first = shown[0]
+    peak_mt = max(abs(float(step["amplitude_mT_per_m"])) for step in shown)
+    peak_ms = (gy_start + float(first["rise_s"]) + 0.5 * float(first["flat_s"])) * 1e3
+    for step, style in zip(shown, styles):
+        times, values = _trap_vertices(
+            gy_start,
+            float(step["amplitude_Hz_per_m"]),
+            float(step["rise_s"]),
+            float(step["flat_s"]),
+            float(step["fall_s"]),
         )
+        amplitude = float(step["amplitude_mT_per_m"])
+        ax.plot(times * 1e3, values / gamma * 1e3, color=PURPLE, lw=1.35, ls=style, zorder=3)
+        ax.plot([peak_ms], [amplitude], marker="o", ms=3.2, color=PURPLE, zorder=5)
+        text = f"{float(step['ky_per_m']):+.3f} 1/m".replace("-", "−")
+        # The central blip is only a few percent of the outer ones, so a
+        # label on the baseline would read as a label of the zero line.
+        if abs(amplitude) < 0.25 * peak_mt:
+            ax.annotate(
+                text,
+                xy=(peak_ms, amplitude),
+                xytext=(peak_ms + 0.42, peak_mt * 0.38),
+                fontsize=8,
+                color=PURPLE,
+                va="center",
+                ha="left",
+                arrowprops=dict(arrowstyle="-|>", color=PURPLE, lw=0.7, mutation_scale=7),
+                zorder=4,
+            )
+        else:
+            ax.annotate(
+                text,
+                xy=(peak_ms, amplitude),
+                xytext=(peak_ms + 0.16, amplitude),
+                fontsize=8,
+                color=PURPLE,
+                va="center",
+                ha="left",
+                arrowprops=dict(arrowstyle="-", color=PURPLE, lw=0.6),
+                zorder=4,
+            )
     ax.set_ylabel(r"$G_y$ (mT/m)")
-    peak_mt = max(abs(float(first["amplitude_mT_per_m"])), abs(float(last["amplitude_mT_per_m"])))
-    ax.set_ylim(-peak_mt * 1.45, peak_mt * 1.55)
+    ax.set_ylim(-peak_mt * 1.38, peak_mt * 1.42)
     ax.text(
-        0.62,
-        0.90,
-        "off during the ADC",
-        transform=ax.transAxes,
+        0.5 * (adc0 + adc1),
+        peak_mt * 0.62,
+        "off during the ADC\n" + r"$k_y = (\gamma/2\pi)\int G_y\,dt$",
+        ha="center",
+        va="center",
         fontsize=8,
-        color="#2a7a3a",
-    )
-    ax.text(
-        0.02,
-        0.08,
-        r"$k_y = (\gamma/2\pi)\int G_y\,dt$",
-        transform=ax.transAxes,
-        fontsize=8,
-        color="#5c4d82",
+        color=PURPLE,
     )
 
     ax = axes[2]
-    ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
-    ax.axvspan(float(t_adc[0]) * 1e3, float(t_adc[-1]) * 1e3, color="#55A868", alpha=0.12, zorder=0)
-    ax.plot(t_g * 1e3, g_hz / gamma * 1e3, color="#C44E52", lw=1.5)
+    ax.axhline(0.0, color="#c8c8c8", lw=0.6, zorder=0)
+    ax.axvspan(adc0, adc1, color=GREEN, alpha=0.10, zorder=0)
+    ax.plot(t_g * 1e3, g_hz / gamma * 1e3, color=RED, lw=1.25)
     ax.set_ylabel(r"$G_x$ (mT/m)")
     g_read = float(meta["readout_amplitude_Hz_per_m"]) / gamma * 1e3
     g_pre = float(meta["prephaser_amplitude_Hz_per_m"]) / gamma * 1e3
-    y_pad = max(abs(g_read), abs(g_pre)) * 0.45
+    y_pad = max(abs(g_read), abs(g_pre)) * 0.38
     ax.set_ylim(min(g_read, 0.0) - y_pad, max(g_pre, 0.0) + y_pad)
     pre_mid = 0.5 * (edges[2] + edges[3]) * 1e3
     read_mid = 0.5 * (edges[3] + edges[4]) * 1e3
-    ax.text(pre_mid, g_pre * 0.55, "prephaser", ha="center", va="bottom", fontsize=8, color="#C44E52")
-    ax.text(read_mid, g_read - y_pad * 0.15, "readout", ha="center", va="top", fontsize=8, color="#C44E52")
+    ax.text(pre_mid, g_pre * 0.55, "prephaser", ha="center", va="bottom", fontsize=8, color=RED)
+    ax.text(read_mid, g_read - y_pad * 0.18, "readout", ha="center", va="top", fontsize=8, color=RED)
 
     ax = axes[3]
-    ax.vlines(t_adc * 1e3, 0.0, 1.0, color="#55A868", lw=0.7)
-    ax.set_ylim(-0.15, 1.45)
+    ax.vlines(t_adc * 1e3, 0.0, 1.0, color=GREEN, lw=0.55)
+    ax.set_ylim(-0.05, 1.18)
     ax.set_yticks([])
     ax.set_ylabel("ADC")
     ax.text(
-        0.01,
-        0.62,
+        0.012,
+        0.55,
         f"N = {meta['n_read']} per line,  dwell = {float(meta['dwell_s']) * 1e6:.0f} µs,  on the plateau",
         transform=ax.transAxes,
         fontsize=8,
-        color="#2a7a3a",
+        color=GREEN,
+        va="center",
     )
 
     ax = axes[4]
-    ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
-    ax.plot(t_g * 1e3, kx, color="#C44E52", lw=1.4, label=r"$k_x$")
-    labeled_ky = False
-    for index in sorted(highlight):
-        step = meta["gy_steps"][index]
+    ax.axhline(0.0, color="#c8c8c8", lw=0.6, zorder=0)
+    ax.plot(t_g * 1e3, kx, color=RED, lw=1.25, label=r"$k_x$")
+    for step, style in zip(shown, styles):
         times, values = _trap_vertices(
             gy_start,
             float(step["amplitude_Hz_per_m"]),
@@ -906,33 +1014,36 @@ def render_f1_sequence(path: Path, result: dict) -> None:
         if times[-1] < t_end_s:
             times = np.concatenate([times, [t_end_s]])
             values = np.concatenate([values, [0.0]])
-        ky = _integrate_vertices(times, values)
+        ky_trace = _integrate_vertices(times, values)
+        ky_label = f"{float(step['ky_per_m']):+.3f}".replace("-", "−")
         ax.plot(
             times * 1e3,
-            ky,
-            color="#8172B3",
-            lw=1.2,
-            label=r"$k_y$" if not labeled_ky else None,
+            ky_trace,
+            color=PURPLE,
+            lw=1.15,
+            ls=style,
+            label=rf"$k_y$ = {ky_label} 1/m",
         )
-        labeled_ky = True
-    # kx crosses 0 inside the ADC. Mark that sample pair's midpoint.
+    # kx crosses 0 inside the ADC. Mark the midpoint of the two central samples.
     mid = 0.5 * (float(t_adc[len(t_adc) // 2 - 1]) + float(t_adc[len(t_adc) // 2]))
-    ax.plot([mid * 1e3], [0.0], marker="*", color="#222222", ms=11, zorder=4)
+    ax.plot([mid * 1e3], [0.0], marker="*", color=INK, ms=9, zorder=4)
     ax.annotate(
         r"$k_x = 0$",
         xy=(mid * 1e3, 0.0),
-        xytext=(mid * 1e3 + 0.12, float(np.max(np.abs(kx))) * 0.55),
+        xytext=(mid * 1e3 + 0.10, float(np.max(np.abs(kx))) * 0.48),
         fontsize=8,
-        arrowprops=dict(arrowstyle="->", color="#222222", lw=0.8),
+        color=INK,
+        arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.7, mutation_scale=7),
     )
     ax.set_ylabel("k (1/m)")
     ax.set_xlabel("Time from sequence start (ms)")
-    ax.legend(frameon=False, loc="upper left", fontsize=8)
-    ax.set_xlim(-0.02, t_end_s * 1e3 + 0.05)
+    ax.legend(frameon=False, loc="upper left", fontsize=7.5, handlelength=2.4)
+    ax.set_xlim(-0.02, t_end_s * 1e3 + 0.04)
+    for panel in axes:
+        _polish(panel)
 
     fig.suptitle("F1  Phase-encode step, then the readout", fontsize=12)
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=160)
     plt.close(fig)
 
 
@@ -943,46 +1054,56 @@ def render_f2_kspace_lines(path: Path, result: dict) -> None:
     kx = np.asarray(result["kx_adc_per_m"][0])
     ky = np.asarray(result["ky_line_per_m"])
     magnitude = np.abs(signal)
+    display = np.sqrt(magnitude)
+    shared = float(np.max(display))
     kx_low, kx_high = _bin_edges(kx)
     ky_low, ky_high = _bin_edges(ky)
     extent = [kx_low, kx_high, ky_low, ky_high]
     n_phase = int(signal.shape[0])
     counts = (1, max(2, n_phase // 4), n_phase)
     cmap = plt.cm.magma.copy()
-    cmap.set_bad("#f3f3f3")
+    cmap.set_bad((0, 0, 0, 0))
     plt.close("all")
     fig, axes = plt.subplots(
-        1, 3, figsize=(12.6, 4.9), dpi=120, sharex=True, sharey=True, layout="constrained"
+        1, 3, figsize=(12.2, 4.5), dpi=160, sharex=True, sharey=True, layout="constrained"
     )
+    artist = None
     for ax, count in zip(axes, counts):
-        shown = np.array(magnitude, dtype=np.float64)
+        shown = np.array(display, dtype=np.float64)
         shown[int(count) :] = np.nan
         # Acquisition order is +ky first and +kx first. Flip so +k is up/right.
         shown = shown[::-1, ::-1]
-        panel_max = float(np.max(magnitude[: int(count)]))
-        ax.imshow(
-            shown,
-            origin="lower",
-            extent=extent,
-            cmap=cmap,
-            vmin=0.0,
-            vmax=panel_max,
-            interpolation="nearest",
-            aspect="equal",
+        ax.set_facecolor("#f6f6f4")
+        ax.add_patch(
+            Rectangle(
+                (kx_low, ky_low),
+                kx_high - kx_low,
+                ky_high - ky_low,
+                facecolor="#f7f7f5",
+                edgecolor="#c4c4c4",
+                hatch="....",
+                linewidth=0.0,
+                zorder=0,
+            )
         )
+        artist = _show_bins(ax, shown, extent, cmap=cmap, vmin=0.0, vmax=shared)
+        ax.set_xlim(kx_low, kx_high)
+        ax.set_ylim(ky_low, ky_high)
+        ax.set_aspect("equal", adjustable="box")
         ax.set_title(f"{count} / {n_phase} lines")
         ax.set_xlabel(r"$k_x$ (1/m)")
+        _polish(ax)
     axes[0].set_ylabel(r"$k_y$ (1/m)")
     delta_ky = float(result["meta"]["delta_ky_per_m"])
     axes[0].text(
         0.04,
-        0.08,
-        "acquired row is +ky",
+        0.06,
+        "acquired row is +ky\nhatch: not acquired",
         transform=axes[0].transAxes,
         va="bottom",
         fontsize=8,
-        color="#222222",
-        bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.92),
+        color=INK,
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#e2e2e2", lw=0.4, alpha=0.96),
     )
     axes[2].text(
         0.04,
@@ -990,15 +1111,16 @@ def render_f2_kspace_lines(path: Path, result: dict) -> None:
         f"Δky = {delta_ky:+.2f} 1/m".replace("-", "−"),
         transform=axes[2].transAxes,
         fontsize=8,
-        color="#222222",
-        bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.88),
+        color=INK,
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#e2e2e2", lw=0.4, alpha=0.96),
     )
+    fig.colorbar(artist, ax=axes.ravel().tolist(), fraction=0.046, pad=0.02, label=r"|ADC|$^{1/2}$")
     fig.suptitle(
         "F2  From one line to the k-space plane\n"
-        "lines are added from +ky toward −ky. Each panel is scaled to its own maximum.",
+        "lines are added from +ky toward −ky, on one square-root scale",
         fontsize=12,
     )
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=160)
     plt.close(fig)
 
 
@@ -1009,16 +1131,13 @@ def _show_image(ax, result: dict, *, vmax: float):
     y_cm = np.asarray(result["y_m"]) * 100.0
     x_low, x_high = _bin_edges(x_cm)
     y_low, y_high = _bin_edges(y_cm)
-    artist = ax.imshow(
+    artist = _show_bins(
+        ax,
         magnitude,
-        origin="lower",
-        extent=[x_low, x_high, y_low, y_high],
+        [x_low, x_high, y_low, y_high],
         cmap="magma",
         vmin=0.0,
         vmax=vmax,
-        interpolation="nearest",
-        aspect="equal",
-        zorder=1,
     )
     _draw_fov(ax, float(meta["fov_x_m"]) * 100.0, float(meta["fov_y_m"]) * 100.0)
     return artist
@@ -1029,12 +1148,14 @@ def render_f3_fov(path: Path, wide: dict, narrow: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     vmax = max(float(np.max(wide["magnitude"])), float(np.max(narrow["magnitude"])))
     plt.close("all")
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.8), dpi=120, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 5.6), dpi=160, layout="constrained")
     artist = None
-    for ax, result, title in (
-        (axes[0], wide, "FOV$_y$ = 16 cm"),
-        (axes[1], narrow, "FOV$_y$ = 8 cm"),
+    limits = ((-8.7, 8.7, -8.7, 8.7), (-8.7, 8.7, -5.05, 7.35))
+    for ax, result, title, lim in (
+        (axes[0], wide, "FOV$_y$ = 16 cm", limits[0]),
+        (axes[1], narrow, "FOV$_y$ = 8 cm", limits[1]),
     ):
+        ax.set_facecolor("#f4f4f2")
         artist = _show_image(ax, result, vmax=vmax)
         meta = result["meta"]
         delta_ky = float(meta["delta_ky_per_m"])
@@ -1043,34 +1164,37 @@ def render_f3_fov(path: Path, wide: dict, narrow: dict) -> None:
             f"{title}\nΔky = {delta_ky:+.2f} 1/m,  Δy = {delta_y_mm:.1f} mm".replace("-", "−")
         )
         ax.set_xlabel("x (cm), frequency encode")
-        ax.set_xlim(-9.2, 9.2)
-        ax.set_ylim(-9.2, 9.2)
+        ax.set_xlim(lim[0], lim[1])
+        ax.set_ylim(lim[2], lim[3])
+        ax.set_aspect("equal", adjustable="box")
         bar = next(region for region in result["regions"] if region["name"] == "bar")
         wrapped = abs(float(bar["y_m"]) - float(bar["y_wrapped_m"])) > 1e-6
         for region in result["regions"]:
             y_draw = float(region["y_wrapped_m"]) if region["name"] == "bar" else float(region["y_m"])
             _outline(ax, region, y_draw)
-        _label(ax, -5.0, -4.2, "disk (−5.0, −2.0) cm", REGION_COLOR["disk"])
-        _label(ax, 6.5, 1.5, "ellipse", REGION_COLOR["ellipse"], ha="left")
+        _label(ax, -5.0, -4.55, "disk", REGION_COLOR["disk"])
+        _label(ax, 6.35, 1.5, "ellipse", REGION_COLOR["ellipse"], ha="left")
         if wrapped:
-            ax.plot(float(bar["x_cm"]), float(bar["y_cm"]), marker="x", color="#C44E52", ms=8, mew=1.4, zorder=6)
+            ax.plot(float(bar["x_cm"]), 6.0, marker="x", color=RED, ms=7, mew=1.2, zorder=6)
             ax.annotate(
                 "",
-                xy=(float(bar["x_cm"]), float(bar["y_wrapped_cm"])),
-                xytext=(float(bar["x_cm"]), float(bar["y_cm"])),
-                arrowprops=dict(arrowstyle="->", color="#C44E52", lw=1.2),
+                xy=(float(bar["x_cm"]), -1.15),
+                xytext=(float(bar["x_cm"]), 5.65),
+                arrowprops=_arrow(RED),
                 zorder=6,
             )
             _label(
                 ax,
-                -7.2,
-                6.6,
+                -6.7,
+                6.15,
                 f"+6.0 cm wraps to {_cm(bar['y_reconstructed_m'])} cm\nx stays {_cm(bar['x_m'])} cm",
-                "#C44E52",
+                RED,
                 ha="left",
             )
+            _label(ax, 3.5, -2.0, "bar", REGION_COLOR["bar"], ha="left")
         else:
-            _label(ax, 0.5, 7.7, "bar stays at y = +6.0 cm", REGION_COLOR["bar"])
+            _label(ax, 3.6, 6.0, "bar, y = +6.0 cm", REGION_COLOR["bar"], ha="left")
+        _polish(ax)
     axes[0].set_ylabel("y (cm), phase encode")
     fig.colorbar(artist, ax=axes.ravel().tolist(), fraction=0.046, pad=0.02, label="|FFT|")
     fig.suptitle(
@@ -1078,7 +1202,7 @@ def render_f3_fov(path: Path, wide: dict, narrow: dict) -> None:
         r"FOV$_y$ = 1/|Δ$k_y$|.  Δy = FOV$_y$ / $N_y$.  Δx stays 5.0 mm.  No apodization, no zero-fill.",
         fontsize=12,
     )
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=160)
     plt.close(fig)
 
 
@@ -1088,9 +1212,10 @@ def render_f4_alias(path: Path, result: dict) -> None:
     meta = result["meta"]
     extra = next(region for region in result["regions"] if region["name"] == "alias_disk")
     plt.close("all")
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.9), dpi=120, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 6.4), dpi=160, layout="constrained")
 
     ax = axes[0]
+    ax.set_facecolor("#fafafa")
     _draw_fov(ax, float(meta["fov_x_m"]) * 100.0, float(meta["fov_y_m"]) * 100.0)
     for region in result["regions"]:
         color = REGION_COLOR[region["name"]]
@@ -1100,8 +1225,8 @@ def render_f4_alias(path: Path, result: dict) -> None:
                 float(region["y_m"]),
                 facecolor=color,
                 edgecolor=color,
-                alpha=0.9,
-                lw=0.6,
+                alpha=0.20,
+                lw=1.15,
                 zorder=3,
             )
         )
@@ -1110,91 +1235,98 @@ def render_f4_alias(path: Path, result: dict) -> None:
             extra,
             float(extra["y_wrapped_m"]),
             fill=False,
-            ec="#DD8452",
-            lw=1.2,
+            ec=ORANGE,
+            lw=1.15,
+            ls=(0, (3.0, 1.4)),
             zorder=5,
         )
     )
     ax.annotate(
         "",
-        xy=(float(extra["x_cm"]), float(extra["y_wrapped_cm"])),
-        xytext=(float(extra["x_cm"]), float(extra["y_cm"])),
-        arrowprops=dict(arrowstyle="->", color="#DD8452", lw=1.15),
+        xy=(float(extra["x_cm"]), -4.75),
+        xytext=(float(extra["x_cm"]), 8.65),
+        arrowprops=_arrow(ORANGE),
+        zorder=6,
     )
-    _label(ax, -5.0, -4.3, "disk", REGION_COLOR["disk"])
-    _label(ax, 4.0, 4.0, "ellipse", REGION_COLOR["ellipse"])
-    _label(ax, 0.5, 7.6, "bar", REGION_COLOR["bar"])
-    _label(ax, 4.6, 10.6, "disk at y = +10.0 cm", REGION_COLOR["alias_disk"], ha="right")
+    _label(ax, -5.0, -4.55, "disk", REGION_COLOR["disk"])
+    _label(ax, 6.35, 1.5, "ellipse", REGION_COLOR["ellipse"], ha="left")
+    _label(ax, 0.5, 7.55, "bar", REGION_COLOR["bar"])
+    _label(ax, 5.15, 10.0, "y = +10 cm", REGION_COLOR["alias_disk"], ha="right")
     _label(
         ax,
-        2.2,
-        8.2,
-        "+10.0 cm wraps to −6.0 cm\nx stays +6.5 cm",
-        "#DD8452",
+        -7.5,
+        9.3,
+        "wraps to −6.0 cm\nx stays +6.5 cm",
+        ORANGE,
         ha="left",
     )
-    ax.set_xlim(-9.0, 9.5)
-    ax.set_ylim(-9.0, 12.2)
+    ax.set_xlim(-8.7, 8.7)
+    ax.set_ylim(-8.6, 12.0)
     ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("x (cm), frequency encode")
     ax.set_ylabel("y (cm), phase encode")
     ax.set_title(f"Prescribed water regions, FOV = {float(meta['fov_y_m']) * 100:.0f} cm")
-    ax.text(-7.6, -7.6, "dashed box is the FOV", fontsize=8, color="#4C72B0")
+    ax.text(-7.4, -7.7, "dashed box is the FOV", fontsize=8, color=BLUE)
+    _polish(ax)
 
     ax = axes[1]
+    ax.set_facecolor("#f4f4f2")
     artist = _show_image(ax, result, vmax=float(np.max(result["magnitude"])))
     for region in result["regions"]:
         _outline(ax, region, float(region["y_wrapped_m"]))
-    ax.plot(float(extra["x_cm"]), float(extra["y_cm"]), marker="x", color="#DD8452", ms=8, mew=1.4, zorder=6)
+    ax.plot(float(extra["x_cm"]), float(extra["y_cm"]), marker="x", color=ORANGE, ms=7, mew=1.2, zorder=6)
     ax.annotate(
         "",
-        xy=(float(extra["x_cm"]), float(extra["y_wrapped_cm"]) + 1.15),
-        xytext=(float(extra["x_cm"]), min(float(extra["y_cm"]), 11.4)),
-        arrowprops=dict(arrowstyle="->", color="#DD8452", lw=1.15),
+        xy=(float(extra["x_cm"]), -4.75),
+        xytext=(float(extra["x_cm"]), 9.15),
+        arrowprops=_arrow(ORANGE),
         zorder=6,
     )
-    _label(ax, -5.0, -4.3, "disk", REGION_COLOR["disk"])
-    _label(ax, 4.0, 3.9, "ellipse", REGION_COLOR["ellipse"])
-    _label(ax, 0.5, 7.6, "bar", REGION_COLOR["bar"])
-    _label(ax, 6.5, -7.7, "−6.0 cm", "#DD8452")
-    ax.set_xlim(-9.0, 9.5)
-    ax.set_ylim(-9.0, 12.2)
+    _label(ax, -7.3, -2.0, "disk", REGION_COLOR["disk"], ha="right")
+    _label(ax, 6.35, 1.5, "ellipse", REGION_COLOR["ellipse"], ha="left")
+    _label(ax, 3.5, 6.0, "bar", REGION_COLOR["bar"], ha="left")
+    _label(ax, 4.85, -6.0, "−6.0 cm", ORANGE, ha="right")
+    ax.set_xlim(-8.7, 8.7)
+    ax.set_ylim(-8.6, 12.0)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("x (cm), frequency encode")
     ax.set_ylabel("y (cm), phase encode")
     ax.set_title("|FFT| of the Cartesian samples")
     ax.text(
         0.03,
-        0.97,
+        0.98,
         "no apodization, no zero-fill",
         transform=ax.transAxes,
         fontsize=8,
-        color="#222222",
+        color=INK,
         va="top",
-        bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.92),
+        bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="#e2e2e2", lw=0.4, alpha=0.96),
     )
+    _polish(ax)
     fig.colorbar(artist, ax=ax, fraction=0.046, pad=0.02, label="|FFT|")
     fig.suptitle(
         "F4  Aliasing along phase encode\n"
         "+10.0 cm along y appears at −6.0 cm; x stays +6.5 cm",
         fontsize=12,
     )
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=160)
     plt.close(fig)
 
 
 def render_f5_phase(path: Path, probes: Sequence[dict], wide: dict, narrow: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    colors = ("#4C72B0", "#C44E52")
+    colors = (BLUE, RED)
     plt.close("all")
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.2), dpi=120, layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 5.15), dpi=160, layout="constrained")
 
     ax = axes[0]
+    handles = []
     for probe, color in zip(probes, colors):
         phase = probe["phase"]
         y_cm = float(phase["y_m"]) * 100.0
         label = f"y = {y_cm:+.1f} cm".replace("-", "−")
-        ax.plot(phase["ky_per_m"], phase["predicted_phase_rad"], color=color, lw=1.3, label=label)
+        ax.plot(phase["ky_per_m"], phase["predicted_phase_rad"], color=color, lw=1.2, zorder=2)
         ax.plot(
             phase["ky_per_m"],
             phase["phase_rad"],
@@ -1202,36 +1334,51 @@ def render_f5_phase(path: Path, probes: Sequence[dict], wide: dict, narrow: dict
             marker="o",
             mfc="none",
             mec=color,
-            ms=4.5,
-            mew=1.0,
+            ms=4.2,
+            mew=0.9,
+            zorder=3,
         )
-    ax.axhline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
-    ax.axvline(0.0, color="#b0b0b0", lw=0.8, zorder=0)
+        handles.append(
+            Line2D(
+                [0],
+                [0],
+                color=color,
+                lw=1.2,
+                marker="o",
+                mfc="none",
+                mec=color,
+                ms=4.2,
+                mew=0.9,
+                label=label,
+            )
+        )
+    ax.axhline(0.0, color="#c8c8c8", lw=0.6, zorder=0)
+    ax.axvline(0.0, color="#c8c8c8", lw=0.6, zorder=0)
     ax.set_xlabel(r"$k_y$ (1/m)")
     ax.set_ylabel("phase (rad)")
-    ax.legend(frameon=False, fontsize=8, title="one water isochromat, x = 0")
-    ax.set_title(r"phase $= -2\pi k_y y$")
-    ax.text(
-        0.03,
-        0.04,
-        "open circles: simulated ADC\nline: −2π ky y",
-        transform=ax.transAxes,
+    ax.legend(
+        handles=handles,
+        frameon=False,
         fontsize=8,
-        color="#333333",
-        va="bottom",
+        loc="center left",
+        title="x = 0,  line is −2π ky y",
+        alignment="left",
     )
+    ax.set_title(r"phase $= -2\pi k_y y$")
+    _polish(ax)
 
     ax = axes[1]
     limit = 210.0
-    ax.plot([-limit, limit], [-limit, limit], ls="--", color="#888888", lw=1.0, zorder=0)
+    ax.plot([-limit, limit], [-limit, limit], ls="--", color="#9a9a9a", lw=0.8, zorder=0)
     ax.plot(
         wide["ky_area_per_m"],
         wide["ky_line_per_m"],
         linestyle="none",
         marker="o",
         mfc="none",
-        mec="#4C72B0",
+        mec=BLUE,
         ms=5,
+        mew=0.9,
         label="FOV$_y$ = 16 cm",
     )
     ax.plot(
@@ -1240,8 +1387,9 @@ def render_f5_phase(path: Path, probes: Sequence[dict], wide: dict, narrow: dict
         linestyle="none",
         marker="s",
         mfc="none",
-        mec="#C44E52",
+        mec=RED,
         ms=4,
+        mew=0.9,
         label="FOV$_y$ = 8 cm",
     )
     ax.set_xlim(-limit, limit)
@@ -1249,23 +1397,15 @@ def render_f5_phase(path: Path, probes: Sequence[dict], wide: dict, narrow: dict
     ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel(r"$(\gamma/2\pi)\int G_y\,dt$ (1/m)")
     ax.set_ylabel(r"played $k_y$ (1/m)")
-    ax.legend(frameon=False, fontsize=8)
-    ax.set_title("blip area sets ky")
-    ax.text(
-        0.04,
-        0.96,
-        "8 cm FOV reaches twice |ky|",
-        transform=ax.transAxes,
-        fontsize=8,
-        color="#333333",
-        va="top",
-    )
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    ax.set_title("blip area sets ky\n8 cm FOV reaches twice |ky|")
+    _polish(ax)
     fig.suptitle(
         "F5  Phase follows ky · y, and ky is the gradient area\n"
         r"Δy = FOV$_y$ / $N_y$: 5.0 mm at 16 cm, 2.5 mm at 8 cm",
         fontsize=12,
     )
-    fig.savefig(path, dpi=120)
+    fig.savefig(path, dpi=160)
     plt.close(fig)
 
 
@@ -1517,7 +1657,11 @@ def write_json(path: Path, document: dict) -> None:
 def run_all_figures(*, seed: int = DEMO_SEED, out_dir: Path) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    with plt.rc_context(_RC):
+        return _run_all_figures(seed=seed, out_dir=out_dir)
 
+
+def _run_all_figures(*, seed: int, out_dir: Path) -> dict:
     main = run_phase_encode(seed=seed, regions=MAIN_REGIONS, fov_y_m=FOV_Y_M)
     render_f1_sequence(out_dir / "phase_encoding_sequence.png", main)
     render_f2_kspace_lines(out_dir / "phase_encoding_kspace_lines.png", main)

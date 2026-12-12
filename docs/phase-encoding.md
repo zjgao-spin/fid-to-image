@@ -11,8 +11,8 @@ A phase-encode blip before the readout, Cartesian lines of a small water phantom
 - The prephaser has the opposite sign to the plateau and half the plateau's area, so kx = 0 at mid-ADC. That interval centers kx. It is not an echo time.
 - ky of a line is the blip area, ky = (γ/2π) ∫ Gy dt, taken after that line's excitation. Gy is off during the ADC and is not rewound.
 - Samples: MRzero-Core `isochromat_sim` ADC points. The phantom nyquist is 10^9 m⁻¹, so each spin stays on its lattice coordinate.
-- The k-space figure is those samples. Unacquired lines are left blank. Each panel is scaled to its own maximum so the early lines stay visible. That display scale is not applied to the FFT.
-- The position figures are the magnitude of a NumPy 2D FFT of the full set of lines. No apodization and no zero-filling. The image has the same shape as the acquisition, 32 × 32.
+- The k-space figure is those samples. Unacquired lines are hatched. The three panels share one square-root scale, so the early lines stay visible and can be compared. That display scale is not applied to the FFT. Position figures draw each of the 32 by 32 samples as its own pixel.
+- The position figures are the magnitude of a NumPy 2D FFT of the full set of lines. No apodization and no zero-filling. The image has the same shape as the acquisition, 32 × 32. Alternating brightness inside a shape is in those samples: the 2.5 mm lattice is half the 5.0 mm pixel, so the object has energy at the Nyquist frequency of the reconstruction. The display does not smooth it.
 - Two extra water isochromats, at x = 0, are simulated only to read phase versus ky. They are not part of the shape phantom.
 - The sum of the lattice isochromats along the played trajectory is a check only. It is not drawn.
 - ADC means the sampled signal points, not an apparent diffusion coefficient.
