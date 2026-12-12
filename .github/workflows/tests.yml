@@ -49,3 +49,6 @@ jobs:
 
       - name: Run the slice-selection demo
         run: python scripts/run_slice_selection_demo.py --seed 42 --out /tmp/slice_selection_ci
+
+      - name: Run the phase-encoding demo
+        run: python scripts/run_phase_encoding_demo.py --seed 42 --out /tmp/phase_encoding_ci
