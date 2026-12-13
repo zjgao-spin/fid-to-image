@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, and skipped phase-encode lines to the Cartesian samples that produce them.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -19,6 +19,7 @@ python scripts/run_chemical_shift_displacement_demo.py --seed 42
 python scripts/run_slice_selection_demo.py --seed 42
 python scripts/run_phase_encoding_demo.py --seed 42
 python scripts/run_2d_reconstruction_demo.py --seed 42
+python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
@@ -32,6 +33,8 @@ Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selec
 Figures and `phase_encoding.json` are written to `docs/demo_outputs/phase_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `reconstruction_2d.json` are written to `docs/demo_outputs/reconstruction_2d/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `brain_kspace_artifacts.json` are written to `docs/demo_outputs/brain_kspace_artifacts/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -140,11 +143,32 @@ Zero-filling the 32×32 samples onto a 64×64 grid makes the displayed pixel 2.5
 
 The phantom, the null, and the zero-fill check are in [docs/reconstruction-2d.md](docs/reconstruction-2d.md).
 
+## Brain k-space artifacts
+
+Same field. The object is BrainWeb subject 04, axial slice 182, in-plane subsample 2: an educational digital phantom (Collins et al., NeuroImage 1998), not scanner data. The proton-density map is the sum of the white-matter, gray-matter, and CSF channels, on a 1 mm pixel. The acquisition image is 217×181, FOV 21.7 cm by 18.1 cm. |Gx| = 6.4882 mT/m. Outer |ky| and |kx| are 497.696 1/m and 497.238 1/m.
+
+The brain samples are the discrete Fourier transform of that map on the pypulseq grid. They are not a simulated ADC. The image is `fftshift(fft2)` of those samples, with no apodization and no zero-filling. One water isochromat is simulated only to check the sequence. Its relative error against the phase model is 1.41×10⁻⁵.
+
+Keeping the central 109×91 block leaves an undershoot of −0.085 (8.59% of the tissue step) at the left boundary, y = +2.6 cm, and a 10–90% width of 2.612 mm. The central 55×45 block widens that edge to 6.260 mm, with an undershoot of −0.071. Cutting only ky (55×181) widens the posterior edge from 1.768 mm to 3.584 mm. Cutting only kx (217×45) widens the left edge from 1.107 mm to 5.325 mm.
+
+A 12.1 cm FOV_x keeps the 1.00 mm pixel and raises |Δkx| from 5.525 1/m to 8.264 1/m. The voxel at x = −7.10 cm wraps to x = +5.00 cm, a shift of 12.10 cm. Keeping every other ky line (109 of 217, including ky = 0) leaves a second copy 10.80 cm along y. Half of FOV_y is 10.85 cm.
+
+k 空间采集：截断、卷褶和重影
+
+- F1 `brain_kspace_reference.png` — the three channels, the proton-density map, the full k-space, and the reconstruction
+- F2 `brain_kspace_truncation.png` — 109×91 and 55×45, with the boundary profile
+- F3 `brain_kspace_directional.png` — ky only, and kx only
+- F4 `brain_kspace_aliasing.png` — FOV_x = 12.1 cm, and the wrapped voxel
+- F5 `brain_kspace_replicas.png` — 109 of 217 ky lines, and the second copy
+
+The measured matrix sizes, fields of view, outer |k|, profile values, and wrap distances are in [docs/brain-kspace-artifacts.md](docs/brain-kspace-artifacts.md).
+
 ## References
 
 - Pulseq: Layton et al., Magnetic Resonance in Medicine, 2017. https://doi.org/10.1002/mrm.26235
 - PyPulseq: Ravi et al., Journal of Open Source Software, 2019. https://doi.org/10.21105/joss.01725
 - MRzero: Loktyushin et al., Magnetic Resonance in Medicine, 2021. https://doi.org/10.1002/mrm.28727
+- BrainWeb phantom: Collins et al., IEEE Transactions on Medical Imaging, 1998. https://doi.org/10.1109/42.712135
 
 ## License
 

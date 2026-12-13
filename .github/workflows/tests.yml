@@ -55,3 +55,6 @@ jobs:
 
       - name: Run the 2D reconstruction demo
         run: python scripts/run_2d_reconstruction_demo.py --seed 42 --out /tmp/reconstruction_2d_ci
+
+      - name: Run the brain k-space artifact demo
+        run: python scripts/run_brain_kspace_artifacts_demo.py --seed 42 --out /tmp/brain_kspace_ci
