@@ -52,3 +52,6 @@ jobs:
 
       - name: Run the phase-encoding demo
         run: python scripts/run_phase_encoding_demo.py --seed 42 --out /tmp/phase_encoding_ci
+
+      - name: Run the 2D reconstruction demo
+        run: python scripts/run_2d_reconstruction_demo.py --seed 42 --out /tmp/reconstruction_2d_ci
