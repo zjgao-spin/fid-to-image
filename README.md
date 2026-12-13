@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, and skipped phase-encode lines to the Cartesian samples that produce them.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -153,13 +153,22 @@ Keeping the central 109×91 block leaves an undershoot of −0.085 (8.59% of the
 
 A 12.1 cm FOV_x keeps the 1.00 mm pixel and raises |Δkx| from 5.525 1/m to 8.264 1/m. The voxel at x = −7.10 cm wraps to x = +5.00 cm, a shift of 12.10 cm. Keeping every other ky line (109 of 217, including ky = 0) leaves a second copy 10.80 cm along y. Half of FOV_y is 10.85 cm.
 
-k 空间采集：截断、卷褶和重影
+Partial Fourier keeps 136 of 217 ky lines (fraction 0.627), dropping the high positive ky. Zero-fill widens the posterior edge from 1.768 mm to 2.722 mm. Conjugate fill and homodyne return this real-valued map, with maximum absolute errors 1.57×10⁻¹⁵ and 1.58×10⁻¹². A Hamming window on the 109×91 block lowers the ripple from 0.222 to 0.114 and widens the 10–90% edge from 2.612 mm to 4.954 mm. A 15.1 cm FOV_y keeps the 1.00 mm pixel and raises |Δky| from 4.608 1/m to 6.623 1/m. The voxel at y = +9.10 cm wraps to y = −6.00 cm, a shift of −15.10 cm. A variable-density ky mask (seed 42, 93 of 217 lines) leaves an RMS of 0.052 on tissue with PD above 0.2. Readout translation of amplitude 6.0 mm and period 7 line spacings puts ghosts 3.10 cm apart along y. One sample, at ky = −32.258 1/m and kx = −27.624 1/m, increased by 0.16, makes diagonal stripes with periods 36.200 mm along x and 31.000 mm along y. Interference at Δf = −11049.7 Hz, with a phase that changes across ky, makes a line at x = +4.00 cm.
+
+k 空间伪影：截断、部分傅里叶、加窗、卷褶、鬼影、尖峰和拉链
 
 - F1 `brain_kspace_reference.png` — the three channels, the proton-density map, the full k-space, and the reconstruction
 - F2 `brain_kspace_truncation.png` — 109×91 and 55×45, with the boundary profile
 - F3 `brain_kspace_directional.png` — ky only, and kx only
 - F4 `brain_kspace_aliasing.png` — FOV_x = 12.1 cm, and the wrapped voxel
 - F5 `brain_kspace_replicas.png` — 109 of 217 ky lines, and the second copy
+- F6 `brain_kspace_partial_fourier.png` — 136 of 217 ky lines, zero-fill, and homodyne
+- F7 `brain_kspace_window.png` — Hamming window on the 109×91 block
+- F8 `brain_kspace_phase_wrap.png` — FOV_y = 15.1 cm, and the wrapped voxel
+- F9 `brain_kspace_incoherent.png` — variable-density ky mask, 93 of 217 lines
+- F10 `brain_kspace_motion.png` — periodic readout translation, ghosts 3.10 cm apart
+- F11 `brain_kspace_spike.png` — one corrupted sample, and the diagonal stripes
+- F12 `brain_kspace_zipper.png` — one readout frequency, and the line at x = +4.00 cm
 
 The measured matrix sizes, fields of view, outer |k|, profile values, and wrap distances are in [docs/brain-kspace-artifacts.md](docs/brain-kspace-artifacts.md).
 

@@ -7,7 +7,7 @@ of the proton-density map on that grid. They are not a simulated ADC.
 
   python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 
-Writes F1–F5 and ``brain_kspace_artifacts.json`` under
+Writes F1–F12 and ``brain_kspace_artifacts.json`` under
 ``docs/demo_outputs/brain_kspace_artifacts/``.
 """
 
@@ -37,7 +37,7 @@ def main() -> int:
         "--out",
         type=Path,
         default=ROOT / "docs" / "demo_outputs" / "brain_kspace_artifacts",
-        help="Directory for F1–F5 figures and brain_kspace_artifacts.json",
+        help="Directory for F1–F12 figures and brain_kspace_artifacts.json",
     )
     args = parser.parse_args()
     bundle = run_all_figures(seed=args.seed, out_dir=args.out)
@@ -89,6 +89,55 @@ def main() -> int:
         f"lag {replicas['lag_samples']} samples = {replicas['lag_m'] * 100:.2f} cm  "
         f"FOV/2 {replicas['fov_y_over_2_m'] * 100:.2f} cm  "
         f"corr ratio {replicas['correlation_ratio']:.4f}"
+    )
+    partial = document["partial_fourier"]
+    window = document["window"]
+    phase_wrap = document["phase_wrap"]
+    incoh = document["incoherent"]
+    motion = document["motion"]
+    spike = document["spike"]
+    zipper = document["zipper"]
+    print(
+        f"partial Fourier {partial['n_lines_acquired']}/{partial['n_lines_full']} "
+        f"({partial['fraction']:.3f}), missing {partial['missing_side']}  "
+        f"zero-fill 10–90% {partial['zero_fill']['profile']['rise_10_90_m'] * 1e3:.3f} mm  "
+        f"full {partial['zero_fill']['full_rise_10_90_m'] * 1e3:.3f} mm  "
+        f"imag peak {partial['zero_fill']['imag_peak']:+.3f}  "
+        f"homodyne {partial['homodyne']['max_abs_error']:.3e}  "
+        f"conjugate {partial['conjugate_fill']['max_abs_error']:.3e}"
+    )
+    print(
+        f"Hamming ripple {window['unwindowed_ripple']:.3f} → {window['windowed_ripple']:.3f}  "
+        f"10–90% {window['unwindowed_rise_10_90_m'] * 1e3:.3f} → "
+        f"{window['windowed_rise_10_90_m'] * 1e3:.3f} mm"
+    )
+    print(
+        f"phase wrap: source y {phase_wrap['source_y_m'] * 100:.2f} cm → "
+        f"{phase_wrap['wrapped_y_m'] * 100:.2f} cm  "
+        f"shift {phase_wrap['wrap_distance_y_m'] * 100:.2f} cm  "
+        f"PD {phase_wrap['source_pd']:.3f} → value {phase_wrap['wrapped_pd']:.3f}  "
+        f"|Δky| {abs(phase_wrap['coverage']['delta_ky_per_m']):.3f} 1/m"
+    )
+    print(
+        f"incoherent: {incoh['n_lines_acquired']}/{incoh['n_lines_full']} ky lines  "
+        f"RMS tissue {incoh['rms_tissue_pd_above_0.2']:.4f}  "
+        f"background {incoh['rms_background_pd_below_0.05']:.4f}"
+    )
+    print(
+        f"motion: A {motion['amplitude_m'] * 1e3:.1f} mm  "
+        f"period {motion['period_lines']} lines  "
+        f"shifts {motion['shift_min_m'] * 1e3:.2f} to {motion['shift_max_m'] * 1e3:.2f} mm  "
+        f"ghost lag {motion['measured_lag_samples']} samples = {motion['measured_lag_m'] * 100:.2f} cm"
+    )
+    print(
+        f"spike: ky {spike['ky_per_m']:.3f}  kx {spike['kx_per_m']:.3f} 1/m  "
+        f"period x {spike['period_x_m'] * 1e3:.3f} mm  "
+        f"y {spike['period_y_m'] * 1e3:.3f} mm"
+    )
+    print(
+        f"zipper: Δf {zipper['delta_f_Hz']:.2f} Hz  "
+        f"line x {zipper['line_x_m'] * 100:.2f} cm  "
+        f"RMS {zipper['rms_on_line']:.3f}"
     )
     print(
         f"sequence ky error {document['sequence']['reference']['played_ky_max_abs_error_per_m']:.3e}  "
