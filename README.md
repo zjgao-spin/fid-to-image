@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -18,6 +18,7 @@ python scripts/run_frequency_encoding_demo.py --seed 42
 python scripts/run_chemical_shift_displacement_demo.py --seed 42
 python scripts/run_slice_selection_demo.py --seed 42
 python scripts/run_phase_encoding_demo.py --seed 42
+python scripts/run_2d_reconstruction_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
@@ -29,6 +30,8 @@ Figures and `chemical_shift_displacement.json` are written to `docs/demo_outputs
 Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selection/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `phase_encoding.json` are written to `docs/demo_outputs/phase_encoding/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `reconstruction_2d.json` are written to `docs/demo_outputs/reconstruction_2d/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -120,6 +123,22 @@ Halving FOV_y to 8 cm doubles |Δky| to 12.5 1/m and halves Δy to 2.5 mm. |Gx| 
 - F5 `phase_encoding_phase.png` — phase = −2π ky y for two isochromats, and played ky against the blip area
 
 The magnitude images are the 2D FFT of the Cartesian samples, with no apodization and no zero-filling. The sign, the FOV formula, and the position check are in [docs/phase-encoding.md](docs/phase-encoding.md).
+
+## Two-dimensional reconstruction
+
+Same field and the same 32×32 Cartesian plane. The image is `fftshift(fft2)` of that ADC matrix, with no apodization and no zero-filling. Δx = Δy = FOV/N = 5.0 mm.
+
+Two more acquisitions keep the 16 cm field of view, the 20 µs dwell, and |Gx| = 7.3398 mT/m, and change the matrix. 16×16 has a 10.0 mm pixel and the outer sample at 46.875 1/m. 64×64 has a 2.5 mm pixel and the outer sample at 196.875 1/m. Readout pixel bandwidth is 3125, 1562.5, and 781.25 Hz/pixel. The unapodized point-spread function of one water isochromat at the origin has its first null at one acquired pixel. The half-maximum widths are 12.084 mm, 6.036 mm, and 3.017 mm.
+
+Zero-filling the 32×32 samples onto a 64×64 grid makes the displayed pixel 2.5 mm and leaves the null at 5.0 mm. At 2.5 mm that kernel is still 0.637 of its peak, where the 64×64 acquisition is already at its null. The complex values on the original pixels match the native image to roundoff. Zero-filling does not increase spatial resolution.
+
+二维重建：k 空间平面怎样变成图像
+
+- F1 `reconstruction_2d_transform.png` — k-space, the readout FFT, and the 2D FFT of the 32×32 plane
+- F2 `reconstruction_2d_matrix.png` — 16×16, 32×32, and 64×64 at one field of view. The bracket is one pixel
+- F3 `reconstruction_2d_zerofill.png` — acquired 32×32, the same samples zero-filled to 64×64, and an acquired 64×64. FWHM 6.036 mm and 3.017 mm
+
+The phantom, the null, and the zero-fill check are in [docs/reconstruction-2d.md](docs/reconstruction-2d.md).
 
 ## References
 
