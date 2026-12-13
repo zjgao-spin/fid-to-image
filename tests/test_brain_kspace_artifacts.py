@@ -236,6 +236,29 @@ def test_committed_json_matches_a_fresh_fourier_run(bundle, fresh):
     assert saved["replicas"]["lag_samples"] == 108
     assert saved["replicas"]["n_lines_acquired"] == 109
     assert saved["replicas"]["correlation_ratio"] == pytest.approx(0.992669, rel=1e-6)
+    assert saved["partial_fourier"]["n_lines_acquired"] == 136
+    assert saved["partial_fourier"]["zero_fill"]["profile"]["rise_10_90_m"] == pytest.approx(
+        fresh["partial_fourier"]["zero_fill"]["profile"]["rise_10_90_m"]
+    )
+    assert saved["partial_fourier"]["homodyne"]["max_abs_error"] == pytest.approx(
+        fresh["partial_fourier"]["homodyne"]["max_abs_error"], rel=1e-6
+    )
+    assert saved["window"]["windowed_ripple"] == pytest.approx(fresh["window"]["windowed_ripple"])
+    assert saved["window"]["unwindowed_rise_10_90_m"] == pytest.approx(0.0026115417, rel=1e-6)
+    assert saved["phase_wrap"]["wrap_distance_y_m"] == pytest.approx(-0.151)
+    assert saved["phase_wrap"]["wrapped_pd"] == pytest.approx(fresh["phase_wrap"]["wrapped_pd"])
+    assert saved["incoherent"]["n_lines_acquired"] == 93
+    assert saved["incoherent"]["rms_tissue_pd_above_0.2"] == pytest.approx(
+        fresh["incoherent"]["rms_tissue_pd_above_0.2"]
+    )
+    assert saved["motion"]["measured_lag_samples"] == 31
+    assert saved["motion"]["measured_lag_m"] == pytest.approx(0.031)
+    assert saved["spike"]["period_y_m"] == pytest.approx(0.031)
+    assert saved["spike"]["period_x_m"] == pytest.approx(fresh["spike"]["period_x_m"])
+    assert saved["zipper"]["line_x_m"] == pytest.approx(0.04)
+    assert saved["zipper"]["rms_on_line"] == pytest.approx(fresh["zipper"]["rms_on_line"])
+    assert saved["zipper"]["delta_f_Hz"] == pytest.approx(-11049.7237569, rel=1e-7)
+    assert "no field map" in saved["omitted"]
     sequence = saved["sequence"]
     assert sequence["one_spin"]["kind"] == "simulated_adc"
     assert sequence["one_spin"]["max_rel_error"] == pytest.approx(1.4079845e-5, rel=1e-4)
@@ -245,6 +268,123 @@ def test_committed_json_matches_a_fresh_fourier_run(bundle, fresh):
         file = OUT / name
         assert file.is_file()
         assert file.stat().st_size > 20_000
+
+
+def test_partial_fourier_zero_fill_blurs_and_homodyne_restores(bundle, fresh):
+    partial = bundle["partial_fourier"]
+    assert partial["n_keep"] == 136
+    assert partial["ky_missing_min_per_m"] > 100.0
+    assert partial["ky_cut_per_m"] == pytest.approx(124.423963, rel=1e-6)
+    zero = partial["profile"]["rise_10_90_m"]
+    full = partial["full_profile"]["rise_10_90_m"]
+    assert zero == pytest.approx(0.00272231, rel=1e-4)
+    assert full == pytest.approx(0.00176838, rel=1e-4)
+    assert zero > full
+    assert partial["imag_peak"] == pytest.approx(0.120130, rel=1e-4)
+    assert partial["imag_peak_y_m"] == pytest.approx(-0.077)
+    assert partial["conjugate_max_abs_error"] < 1e-12
+    assert partial["homodyne_max_abs_error"] < 1e-9
+    weights = partial["weights"]
+    assert int(np.sum(np.isclose(weights, 0.0))) == 81
+    assert int(np.sum(np.isclose(weights, 1.0))) == 55
+    assert int(np.sum(np.isclose(weights, 2.0))) == 81
+    record = fresh["partial_fourier"]
+    assert record["fraction"] == pytest.approx(136 / 217)
+    assert record["missing_side"] == "positive ky"
+    assert "zeros" in record["zero_fill"]["reconstruction"]
+    assert "real part" in record["homodyne"]["reconstruction"]
+
+
+def test_hamming_reduces_ripple_and_widens_the_same_edge(bundle):
+    bare = bundle["truncations"][TRUNCATION_MILD]["profile"]
+    apod = bundle["window"]["profile"]
+    assert bare["ripple"] == pytest.approx(0.22233653, rel=1e-5)
+    assert bare["rise_10_90_m"] == pytest.approx(0.00261154, rel=1e-4)
+    assert apod["ripple"] == pytest.approx(0.114070, rel=1e-4)
+    assert apod["rise_10_90_m"] == pytest.approx(0.00495391, rel=1e-4)
+    assert apod["ripple"] < bare["ripple"]
+    assert apod["rise_10_90_m"] > bare["rise_10_90_m"]
+    assert apod["undershoot_value"] > bare["undershoot_value"]
+    weights = bundle["window"]["weights_y"]
+    assert weights[len(weights) // 2] == pytest.approx(1.0)
+    assert weights[0] == pytest.approx(0.08)
+
+
+def test_phase_wrap_folds_one_field_of_view_along_y(bundle):
+    wrap = bundle["phase_wrap"]
+    coverage = wrap["coverage"]
+    assert (coverage["n_phase"], coverage["n_read"]) == (151, 181)
+    assert coverage["fov_y_m"] == pytest.approx(0.151)
+    assert coverage["delta_y_m"] == pytest.approx(0.001)
+    assert abs(coverage["delta_ky_per_m"]) == pytest.approx(1.0 / 0.151)
+    assert wrap["source_y_m"] == pytest.approx(0.091)
+    assert wrap["source_x_m"] == pytest.approx(-0.016)
+    assert wrap["wrapped_y_m"] == pytest.approx(-0.060)
+    assert wrap["wrapped_x_m"] == pytest.approx(-0.016)
+    assert wrap["wrap_distance_y_m"] == pytest.approx(-0.151)
+    assert abs(wrap["wrap_distance_x_m"]) < 1e-12
+    assert wrap["source_pd"] == pytest.approx(0.996078, rel=1e-5)
+    assert wrap["wrapped_pd"] == pytest.approx(1.776078, rel=1e-5)
+    assert wrap["wrapped_pd"] > wrap["source_pd"] + 0.5
+    assert wrap["image"].shape == (151, 181)
+
+
+def test_incoherent_mask_is_irregular_and_aliases(bundle):
+    incoh = bundle["incoherent"]
+    assert incoh["n_lines"] == 93
+    assert incoh["central_lines"] == 31
+    assert incoh["rms_tissue"] == pytest.approx(0.0520583, rel=1e-4)
+    assert incoh["rms_background"] == pytest.approx(0.0432499, rel=1e-4)
+    assert len(incoh["gap_values"]) >= 5
+    assert 1 in incoh["gap_values"]
+    assert max(incoh["gap_values"]) >= 8
+    centered = np.fft.fftshift(incoh["mask"], axes=0)
+    assert bool(centered[217 // 2, 0])
+    assert incoh["mask"].shape == (217, 181)
+    assert int(incoh["mask"].sum()) == 93 * 181
+    assert not np.array_equal(incoh["mask"], bundle["replica"]["mask"])
+    assert np.all(incoh["samples"][~incoh["mask"]] == 0)
+
+
+def test_motion_ghosts_are_one_period_apart(bundle):
+    motion = bundle["motion"]
+    ghost = motion["ghost"]
+    shifts = np.asarray(motion["shifts_m"])
+    assert shifts.max() == pytest.approx(0.006)
+    assert shifts.min() == pytest.approx(-0.005405813, rel=1e-5)
+    assert ghost["lag_samples"] == 31
+    assert ghost["lag_m"] == pytest.approx(0.031)
+    assert ghost["lag_samples"] * 7 == 217
+    phase = motion["phase"]
+    assert np.max(np.abs(np.abs(motion["samples"]) - np.abs(bundle["samples"]))) < 1e-12
+    assert np.max(np.abs(phase)) > 1.0
+
+
+def test_spike_period_matches_the_corrupted_sample(bundle):
+    spike = bundle["spike"]
+    assert spike["ky_per_m"] == pytest.approx(-7.0 / 0.217)
+    assert spike["kx_per_m"] == pytest.approx(-5.0 / 0.181)
+    assert spike["period_x_m"] == pytest.approx(0.181 / 5.0, rel=1e-4)
+    assert spike["period_y_m"] == pytest.approx(0.217 / 7.0, rel=1e-5)
+    assert abs(spike["period_x_m"] - 1.0 / abs(spike["kx_per_m"])) < 1e-5
+    assert abs(spike["period_y_m"] - 1.0 / abs(spike["ky_per_m"])) < 1e-6
+    added = spike["samples"][7, 5] - bundle["samples"][7, 5]
+    assert added.real == pytest.approx(0.16)
+    assert abs(added.imag) < 1e-15
+
+
+def test_zipper_is_one_readout_column(bundle, fresh):
+    zipper = bundle["zipper"]
+    assert zipper["x_m"] == pytest.approx(0.040)
+    assert zipper["column"] == 130
+    assert zipper["delta_f_Hz"] == pytest.approx(-11049.7237569, rel=1e-7)
+    assert zipper["rms_line"] == pytest.approx(0.374702, rel=1e-4)
+    assert zipper["rms_neighbor"] < 1e-12
+    record = fresh["zipper"]
+    assert record["x0_m"] == pytest.approx(0.040)
+    assert record["apodization"] == "none"
+    assert record["zero_filling"] == "none"
+    assert record["not_simulated_adc"] is True
 
 
 def test_docs_and_figures_state_the_split_and_the_citation():
@@ -268,6 +408,13 @@ def test_docs_and_figures_state_the_split_and_the_citation():
         "render_f3_directional",
         "render_f4_alias",
         "render_f5_replicas",
+        "render_f6_partial_fourier",
+        "render_f7_window",
+        "render_f8_phase_wrap",
+        "render_f9_incoherent",
+        "render_f10_motion",
+        "render_f11_spike",
+        "render_f12_zipper",
     ):
         body = inspect.getsource(getattr(mod, name))
         assert "TE" not in body
@@ -277,6 +424,15 @@ def test_docs_and_figures_state_the_split_and_the_citation():
     assert "not a simulated ADC" in doc
     assert "10.80 cm" in doc
     assert "12.10 cm" in doc
+    assert "2.722 mm" in doc
+    assert "4.954 mm" in doc
+    assert "15.10 cm" in doc
+    assert "3.10 cm" in doc
+    assert "36.200 mm" in doc
+    assert "−11049.7 Hz" in doc
+    assert "no field map" in doc
+    assert "brain_kspace_partial_fourier.png" in doc
+    assert "brain_kspace_zipper.png" in doc
     assert "6.4882" in doc
     assert TITLE_ZH in doc
     assert TITLE_ZH in readme
