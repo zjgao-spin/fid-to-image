@@ -23,3 +23,6 @@ test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["fid_to_image*"]
+
+[tool.setuptools.package-data]
+"fid_to_image" = ["data/*.npz"]
