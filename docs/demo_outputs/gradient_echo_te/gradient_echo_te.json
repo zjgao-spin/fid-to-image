@@ -1,0 +1,356 @@
+{
+  "method": "gradient_echo_prephaser_and_spin_echo_image",
+  "scope": "Gradient-echo time on a frequency-encoded line and on a 32\u00d732 image. The readout prephaser places kx = 0 at TE. A delay with no prephaser does not. Image contrast follows teaching T2 values. A 180\u00b0 pulse forms a spin echo at the same TE. ADC means sampled signal points, not a diffusion coefficient.",
+  "claim": "The plotted traces and images are MRzero isochromat_sim ADC samples from pypulseq sequences. kx = 0 is the time the prephaser is cancelled by the readout, and that time is TE. The signal peak of the on-resonance phantom sits on that crossing, not on the first ADC sample. The same ADC start with no prephaser has no kx = 0 crossing and no echo. Region means at three echo times follow exp(-\u0394TE/T2). The spin echo uses a 180\u00b0 at TE/2 and the same kx = 0 time. Every MRzero B0 is 0 Hz and T2\u2032 = 1e6 s, so the 180\u00b0 does not undo off-resonance dephasing. The magnitudes match the gradient echo; the echo changes sign.",
+  "title_zh": "\u9884\u76f8\u4f4d\u548c\u68af\u5ea6\u56de\u6ce2\uff1a\u56fe\u50cf\u91cc\u7684\u56de\u6ce2\u65f6\u95f4",
+  "seed": 42,
+  "packages": {
+    "MRzeroCore": "1.6.1",
+    "pypulseq": "1.5.0.post2",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu"
+  },
+  "parameters_note": "Region centers, sizes, and PD match the phase-encoding phantom. T2 values used for the contrast images are prescribed teaching values, not measured tissue T2. The echo-timing line keeps every region at T2 = 150 ms.",
+  "sign_convention": "MRzero applies exp(-i 2\u03c0 (kx x + ky y)) with k = \u222b (\u03b3/2\u03c0) G dt. The readout plateau is Gx = -|Gx|, with |Gx| = BW / ((\u03b3/2\u03c0) FOV_x) and BW = 1/dwell. The prephaser has the opposite sign. Its area cancels the readout moment halfway along the plateau, so kx = 0 lies between the two central ADC samples. TE is the time from the RF center to that crossing. The 2D FFT is fftshift(fft2) of the ADC matrix. fftfreq is not reversed. Water's chemical shift is 0 Hz, so every isochromat's MRzero B0 is 0.",
+  "relaxation": "Transverse decay is T2 from the excitation center. T2\u2032 = 1e6 s and spin_count = 1, so there is no intravoxel frequency spread. Diffusion is 0. No field map and no susceptibility shift are applied. T1 = 1.0 s is a placeholder; the 15 s wait returns each line to equilibrium, so the images are not T1-weighted.",
+  "field": {
+    "B0_tesla": 3.0,
+    "gamma_bar_1H_Hz_per_T": 42576000.0,
+    "f0_Hz": 127728000.0,
+    "water_ppm": 4.7,
+    "mrzero_B0_Hz": 0.0,
+    "readout_sign": -1.0
+  },
+  "echo_window": {
+    "n_adc": 48,
+    "dwell_s": 2e-05,
+    "fov_m": 0.16,
+    "g_abs_mT_per_m": 7.339815858699736,
+    "phantom": "MAIN_REGIONS, every T2 = 150 ms",
+    "lattice_replica_per_m": 400.0,
+    "cases": {
+      "centered": {
+        "name": "centered",
+        "prephaser": true,
+        "echo_fraction": 0.5,
+        "te_s": 0.020000000000000007,
+        "adc_start_after_excitation_s": 0.019530000000000006,
+        "t_k0_from_excitation_s": 0.020000000000000007,
+        "kx_at_k0_per_m": 0.0001422449726522501,
+        "peak_index": 23,
+        "peak_time_after_excitation_s": 0.01999000045543653,
+        "peak_magnitude": 155.25452962673032,
+        "first_sample_magnitude": 2.53148310853781,
+        "kx_first_per_m": 146.875,
+        "kx_last_per_m": -146.875,
+        "kx_at_peak_per_m": 3.125,
+        "max_abs_kx_per_m": 146.875,
+        "kx_crosses_zero": true,
+        "samples_nearest_k0": [
+          23,
+          24
+        ],
+        "max_magnitude_away_from_k0": 83.49134813327129,
+        "n_adc": 48,
+        "max_rel_error": 1.2937432451830867e-05,
+        "n_isochromats": 303
+      },
+      "early": {
+        "name": "early",
+        "prephaser": true,
+        "echo_fraction": 0.25,
+        "te_s": 0.019760000000000014,
+        "adc_start_after_excitation_s": 0.019530000000000006,
+        "t_k0_from_excitation_s": 0.019760000000000014,
+        "kx_at_k0_per_m": -0.0003079782578003787,
+        "peak_index": 11,
+        "peak_time_after_excitation_s": 0.01974999921003473,
+        "peak_magnitude": 155.50487425297416,
+        "first_sample_magnitude": 4.676721081787856,
+        "kx_first_per_m": 71.87493896484375,
+        "kx_last_per_m": -221.87506103515625,
+        "kx_at_peak_per_m": 3.12493896484375,
+        "max_abs_kx_per_m": 221.87506103515625,
+        "kx_crosses_zero": true,
+        "samples_nearest_k0": [
+          12,
+          11
+        ],
+        "max_magnitude_away_from_k0": 83.6253265223964,
+        "n_adc": 48,
+        "max_rel_error": 1.2606559072459647e-05,
+        "n_isochromats": 303
+      },
+      "delay": {
+        "name": "delay",
+        "prephaser": false,
+        "echo_fraction": null,
+        "te_s": null,
+        "adc_start_after_excitation_s": 0.019530000000000006,
+        "t_k0_from_excitation_s": null,
+        "kx_at_k0_per_m": null,
+        "peak_index": 0,
+        "peak_time_after_excitation_s": 0.019530000263330294,
+        "peak_magnitude": 76.49380181858066,
+        "first_sample_magnitude": 76.49380181858066,
+        "kx_first_per_m": -12.5,
+        "kx_last_per_m": -306.25,
+        "kx_at_peak_per_m": -12.5,
+        "max_abs_kx_per_m": 306.25,
+        "kx_crosses_zero": false,
+        "samples_nearest_k0": [],
+        "max_magnitude_away_from_k0": null,
+        "n_adc": 48,
+        "max_rel_error": 1.2789232243949397e-05,
+        "n_isochromats": 303
+      }
+    }
+  },
+  "images": {
+    "matrix": [
+      32,
+      32
+    ],
+    "fov_m": [
+      0.16,
+      0.16
+    ],
+    "dwell_s": 2e-05,
+    "g_abs_T_per_m": 0.007339815858699736,
+    "g_abs_mT_per_m": 7.339815858699736,
+    "pixel_m": 0.005,
+    "pixel_bandwidth_hz": 1562.4999999999998,
+    "recovery_s": 15.0,
+    "T1_s": 1.0,
+    "T2dash_s": 1000000.0,
+    "spin_count": 1,
+    "apodization": "none",
+    "zero_filling": "none",
+    "fft": "numpy.fft.fftshift(numpy.fft.fft2)",
+    "contrast": [
+      {
+        "name": "disk",
+        "PD": 1.0,
+        "T2_s": 0.04,
+        "n_isochromats": 81,
+        "teaching_T2": true,
+        "echoes": {
+          "0.020": {
+            "te_s": 0.02,
+            "mean_magnitude": 2031.7562516037071,
+            "ratio_to_first_te": 1.0,
+            "predicted_ratio": 1.0,
+            "ratio_minus_predicted": 0.0,
+            "x_reconstructed_m": -0.04999999515347388,
+            "y_reconstructed_m": -0.020000017518986946,
+            "n_pixels": 25
+          },
+          "0.050": {
+            "te_s": 0.05,
+            "mean_magnitude": 959.7334195208393,
+            "ratio_to_first_te": 0.4723664163766209,
+            "predicted_ratio": 0.4723665527410147,
+            "ratio_minus_predicted": -1.363643937768444e-07,
+            "x_reconstructed_m": -0.049999992110387234,
+            "y_reconstructed_m": -0.020000021773650522,
+            "n_pixels": 25
+          },
+          "0.080": {
+            "te_s": 0.08,
+            "mean_magnitude": 453.3457896759653,
+            "ratio_to_first_te": 0.22313000849296274,
+            "predicted_ratio": 0.22313016014842982,
+            "ratio_minus_predicted": -1.5165546707329725e-07,
+            "x_reconstructed_m": -0.04999998696508918,
+            "y_reconstructed_m": -0.02000003048467416,
+            "n_pixels": 25
+          }
+        }
+      },
+      {
+        "name": "ellipse",
+        "PD": 0.55,
+        "T2_s": 0.08,
+        "n_isochromats": 103,
+        "teaching_T2": true,
+        "echoes": {
+          "0.020": {
+            "te_s": 0.02,
+            "mean_magnitude": 1310.2193202937472,
+            "ratio_to_first_te": 1.0,
+            "predicted_ratio": 1.0,
+            "ratio_minus_predicted": 0.0,
+            "x_reconstructed_m": 0.04000015411781688,
+            "y_reconstructed_m": 0.014999790982465983,
+            "n_pixels": 35
+          },
+          "0.050": {
+            "te_s": 0.05,
+            "mean_magnitude": 900.4960810578432,
+            "ratio_to_first_te": 0.6872865230349028,
+            "predicted_ratio": 0.6872892787909722,
+            "ratio_minus_predicted": -2.7557560694502214e-06,
+            "x_reconstructed_m": 0.040000196845403964,
+            "y_reconstructed_m": 0.014999730158067614,
+            "n_pixels": 35
+          },
+          "0.080": {
+            "te_s": 0.08,
+            "mean_magnitude": 618.8981399746958,
+            "ratio_to_first_te": 0.4723622453040463,
+            "predicted_ratio": 0.4723665527410147,
+            "ratio_minus_predicted": -4.3074369683870906e-06,
+            "x_reconstructed_m": 0.04000024973353241,
+            "y_reconstructed_m": 0.014999655669452508,
+            "n_pixels": 35
+          }
+        }
+      },
+      {
+        "name": "bar",
+        "PD": 0.8,
+        "T2_s": 0.2,
+        "n_isochromats": 119,
+        "teaching_T2": true,
+        "echoes": {
+          "0.020": {
+            "te_s": 0.02,
+            "mean_magnitude": 2933.504477520414,
+            "ratio_to_first_te": 1.0,
+            "predicted_ratio": 1.0,
+            "ratio_minus_predicted": 0.0,
+            "x_reconstructed_m": 0.005000104463989032,
+            "y_reconstructed_m": 0.06000000355120826,
+            "n_pixels": 27
+          },
+          "0.050": {
+            "te_s": 0.05,
+            "mean_magnitude": 2524.888125359122,
+            "ratio_to_first_te": 0.8607070978440501,
+            "predicted_ratio": 0.8607079764250578,
+            "ratio_minus_predicted": -8.785810077238665e-07,
+            "x_reconstructed_m": 0.0050000828428673144,
+            "y_reconstructed_m": 0.06000000678147682,
+            "n_pixels": 27
+          },
+          "0.080": {
+            "te_s": 0.08,
+            "mean_magnitude": 2173.189728202389,
+            "ratio_to_first_te": 0.740816911941211,
+            "predicted_ratio": 0.7408182206817179,
+            "ratio_minus_predicted": -1.308740506855699e-06,
+            "x_reconstructed_m": 0.005000066469837688,
+            "y_reconstructed_m": 0.06000000897110936,
+            "n_pixels": 27
+          }
+        }
+      }
+    ],
+    "gradient_echo_max_rel_error": {
+      "0.020": 1.2834235810061024e-05,
+      "0.050": 3.167374713284121e-05,
+      "0.080": 5.087203727279187e-05
+    }
+  },
+  "spin_echo": {
+    "comparison": {
+      "te_s": 0.05000000000000001,
+      "tau_s": 0.025000000000000005,
+      "complex_sign_flip_max_rel_error": 3.18140109061303e-05,
+      "regions": [
+        {
+          "name": "disk",
+          "T2_s": 0.04,
+          "gre_mean_magnitude": 959.7334195208393,
+          "se_mean_magnitude": 959.7334439398306,
+          "se_over_gre": 1.0000000254435146,
+          "gre_x_reconstructed_m": -0.049999992110387234,
+          "se_x_reconstructed_m": -0.04999999204806995,
+          "gre_y_reconstructed_m": -0.020000021773650522,
+          "se_y_reconstructed_m": -0.02000002368324407
+        },
+        {
+          "name": "ellipse",
+          "T2_s": 0.08,
+          "gre_mean_magnitude": 900.4960810578432,
+          "se_mean_magnitude": 900.4960518193822,
+          "se_over_gre": 0.9999999675307182,
+          "gre_x_reconstructed_m": 0.040000196845403964,
+          "se_x_reconstructed_m": 0.04000019677188756,
+          "gre_y_reconstructed_m": 0.014999730158067614,
+          "se_y_reconstructed_m": 0.014999733358890559
+        },
+        {
+          "name": "bar",
+          "T2_s": 0.2,
+          "gre_mean_magnitude": 2524.888125359122,
+          "se_mean_magnitude": 2524.888080800709,
+          "se_over_gre": 0.9999999823523218,
+          "gre_x_reconstructed_m": 0.0050000828428673144,
+          "se_x_reconstructed_m": 0.005000083184250014,
+          "gre_y_reconstructed_m": 0.06000000678147682,
+          "se_y_reconstructed_m": 0.06000000665746945
+        }
+      ]
+    },
+    "reference_isochromat": {
+      "te_s": 0.05,
+      "T2_s": 0.15,
+      "x_m": 0.0,
+      "y_m": 0.0,
+      "mrzero_B0_Hz": 0.0,
+      "T2dash_s": 1000000.0,
+      "predicted_magnitude": 0.7165313105737893,
+      "gre_central_samples": [
+        {
+          "real": 0.7165790796279907,
+          "imag": -2.277940438943915e-05,
+          "magnitude": 0.7165790799900591,
+          "phase_rad": -3.1789100504569257e-05
+        },
+        {
+          "real": 0.7164835333824158,
+          "imag": -2.278011197631713e-05,
+          "magnitude": 0.7164835337445549,
+          "phase_rad": -3.1794327304494374e-05
+        }
+      ],
+      "se_central_samples": [
+        {
+          "real": -0.7165791392326355,
+          "imag": -3.342412568940745e-08,
+          "magnitude": 0.7165791392326363,
+          "phase_rad": -3.141592606945782
+        },
+        {
+          "real": -0.7164835333824158,
+          "imag": -3.0759608193875465e-08,
+          "magnitude": 0.7164835333824164,
+          "phase_rad": -3.141592610658439
+        }
+      ],
+      "gre_mean_magnitude": 0.7165313068673069,
+      "se_mean_magnitude": 0.7165313363075263,
+      "gre_phase_rad": -3.179171373028921e-05,
+      "se_phase_rad": -3.1415926088019868,
+      "max_rel_error_gre": 3.174126352531743e-05
+    },
+    "what_was_simulated": "A non-selective 180\u00b0 hard pulse at TE/2, then the phase-encode blip and the readout prephaser. No crushers, no slice select, no off-resonance, no finite T2\u2032."
+  },
+  "limits": [
+    "T2 is included. T2\u2032 is 1e6 s and spin_count is 1, so T2* was not simulated.",
+    "No field map and no susceptibility shift. Do not describe local-field dephasing.",
+    "The spin echo does not recover dephasing that was never present. Magnitudes match the gradient echo at the same TE. The 180\u00b0 reverses the sign.",
+    "T2 on the contrast phantom is a teaching assignment, not a measured tissue T2.",
+    "The delay with no prephaser is an acquisition delay. It is not TE.",
+    "The 2.5 mm lattice would rephase at 400 1/m. The echo-timing readout stays below that, so the peak is not a lattice replica.",
+    "Hard pulses are imported as one instantaneous rotation. There is no slice profile and no crusher.",
+    "ADC means the sampled signal points, not an apparent diffusion coefficient."
+  ],
+  "figures": [
+    "gradient_echo_te_sequence.png",
+    "gradient_echo_te_echo_vs_delay.png",
+    "gradient_echo_te_contrast.png",
+    "gradient_echo_te_spin_echo.png"
+  ]
+}

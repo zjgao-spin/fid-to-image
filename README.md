@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -19,6 +19,7 @@ python scripts/run_chemical_shift_displacement_demo.py --seed 42
 python scripts/run_slice_selection_demo.py --seed 42
 python scripts/run_phase_encoding_demo.py --seed 42
 python scripts/run_2d_reconstruction_demo.py --seed 42
+python scripts/run_gradient_echo_te_demo.py --seed 42
 python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 ```
 
@@ -33,6 +34,8 @@ Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selec
 Figures and `phase_encoding.json` are written to `docs/demo_outputs/phase_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `reconstruction_2d.json` are written to `docs/demo_outputs/reconstruction_2d/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `gradient_echo_te.json` are written to `docs/demo_outputs/gradient_echo_te/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `brain_kspace_artifacts.json` are written to `docs/demo_outputs/brain_kspace_artifacts/`. The copies in that directory are the seed-42 outputs of that command.
 
@@ -142,6 +145,23 @@ Zero-filling the 32×32 samples onto a 64×64 grid makes the displayed pixel 2.5
 - F3 `reconstruction_2d_zerofill.png` — acquired 32×32, the same samples zero-filled to 64×64, and an acquired 64×64. FWHM 6.036 mm and 3.017 mm
 
 The phantom, the null, and the zero-fill check are in [docs/reconstruction-2d.md](docs/reconstruction-2d.md).
+
+## Gradient echo and echo time
+
+Same field and the same three water regions. The echo-timing line is one excitation, N = 48, dwell 20 µs, FOV 16 cm, |Gx| = 7.3398 mT/m, with every region at T2 = 150 ms. A centered prephaser puts kx = 0 at TE = 20.000 ms, between ADC samples 23 and 24. The ADC opens at 19.530 ms. The signal peak is sample 23. A shorter prephaser keeps that ADC start and moves the crossing to 19.760 ms, sample 11. The same ADC start with no prephaser has no kx = 0 crossing. |kx| grows from 12.5 1/m to 306.25 1/m, and the maximum is the first sample. That interval is an acquisition delay. It is not an echo time.
+
+The images are 32×32, pixel 5.0 mm, readout pixel bandwidth 1562.5 Hz. Teaching T2 is 40 ms (disk), 80 ms (ellipse), and 200 ms (bar). From TE = 20 ms to 80 ms the region-mean ratios are 0.223130, 0.472362, and 0.740817, against exp(−ΔTE / T2). T2′ = 1e6 s and `spin_count` = 1. T2* was not simulated. There is no field map.
+
+The spin echo plays a 180° hard pulse at TE/2 = 25 ms and returns kx to 0 at TE = 50 ms. Region means match the gradient echo to 1.000000. The spin-echo matrix is the negative of the gradient-echo matrix. An on-resonance isochromat at the origin has phase −π after the 180° and magnitude exp(−TE / T2). No off-resonance was present, so the 180° does not recover dephasing.
+
+预相位和梯度回波：图像里的回波时间
+
+- F1 `gradient_echo_te_sequence.png` — prephaser, readout, and kx. The star is kx = 0 at 20.000 ms
+- F2 `gradient_echo_te_echo_vs_delay.png` — centered prephaser, shorter prephaser, and a delay with no prephaser
+- F3 `gradient_echo_te_contrast.png` — TE = 20, 50, and 80 ms, and the region means
+- F4 `gradient_echo_te_spin_echo.png` — the 180° at TE/2 and the two magnitude images
+
+The times, the ratios, and the sign check are in [docs/gradient-echo-te.md](docs/gradient-echo-te.md).
 
 ## Brain k-space artifacts
 

@@ -1,8 +1,9 @@
 """Pulse sequences for the teaching demos.
 
 Hard-pulse pulse-acquire and spin echo, a frequency-encoding readout, a
-slice-selective sinc played with a slice-select gradient, and a Cartesian
-phase-encode loop in front of that readout.
+slice-selective sinc played with a slice-select gradient, a Cartesian
+phase-encode loop in front of that readout, and gradient-echo and spin-echo
+readouts whose echo time is the time from the excitation center to kx = 0.
 """
 
 from __future__ import annotations
@@ -872,4 +873,680 @@ def phase_encode_cartesian(
         "b0_tesla": float(b0_tesla),
         "timing_ok": True,
     }
+    return seq, meta
+
+
+def _imaging_system(b0_tesla: float) -> pp.Opts:
+    return pp.Opts(
+        max_grad=30,
+        grad_unit="mT/m",
+        max_slew=130,
+        slew_unit="T/m/s",
+        rf_dead_time=100e-6,
+        adc_dead_time=20e-6,
+        rf_raster_time=10e-6,
+        grad_raster_time=10e-6,
+        B0=float(b0_tesla),
+    )
+
+
+def _hard_pulse(system: pp.Opts, flip_rad: float, rf_duration: float, use: str):
+    return pp.make_block_pulse(
+        float(flip_rad),
+        system=system,
+        duration=float(rf_duration),
+        delay=system.rf_dead_time,
+        use=use,
+    )
+
+
+def _rf_timing(system: pp.Opts, rf, rf_duration: float) -> tuple[float, float, float]:
+    """Return (center inside the block, block duration, time from center to block end)."""
+    center = float(system.rf_dead_time) + float(rf_duration) / 2.0
+    block = float(pp.calc_duration(rf))
+    return center, block, block - center
+
+
+def _readout_pair(
+    system: pp.Opts,
+    *,
+    n_adc: int,
+    dwell_s: float,
+    fov_m: float,
+    readout_sign: float,
+    gamma_hz_per_t: float,
+    echo_fraction: float | None,
+):
+    """Readout plateau and, unless ``echo_fraction`` is None, the prephaser.
+
+    ``echo_fraction`` is the fraction of the plateau flat time at which the
+    readout moment cancels the prephaser. 0.5 puts kx = 0 halfway along the
+    flat, between the two central ADC samples. None plays no prephaser: kx
+    does not return to 0.
+    """
+    bandwidth_hz = 1.0 / float(dwell_s)
+    g_abs = bandwidth_hz / (float(gamma_hz_per_t) * float(fov_m))
+    amplitude = float(readout_sign) * float(gamma_hz_per_t) * g_abs
+    if abs(amplitude) >= float(system.max_grad):
+        raise RuntimeError(
+            f"readout amplitude {amplitude} Hz/m exceeds max_grad {system.max_grad}"
+        )
+    flat_time = float(dwell_s) * int(n_adc)
+    gx = pp.make_trapezoid(
+        channel="x",
+        amplitude=amplitude,
+        flat_time=flat_time,
+        system=system,
+    )
+    if abs(float(gx.flat_time) - flat_time) > 1e-12:
+        raise RuntimeError(
+            f"readout flat time {gx.flat_time} s does not equal N·dwell = {flat_time} s"
+        )
+    if abs(float(gx.amplitude) - amplitude) > 1e-6 * abs(amplitude):
+        raise RuntimeError(
+            f"readout amplitude {gx.amplitude} Hz/m drifted from {amplitude} Hz/m"
+        )
+    adc = pp.make_adc(
+        num_samples=int(n_adc),
+        dwell=float(dwell_s),
+        delay=float(gx.rise_time),
+        system=system,
+    )
+    if abs(float(adc.delay) - float(gx.rise_time)) > 1e-12:
+        raise RuntimeError("ADC delay left the readout rise, so samples would leave the plateau")
+    if abs(float(adc.dwell) * int(n_adc) - float(gx.flat_time)) > 1e-9:
+        raise RuntimeError("ADC window does not equal the readout flat time")
+    gx_pre = None
+    if echo_fraction is not None:
+        fraction = float(echo_fraction)
+        if not 0.0 < fraction < 1.0:
+            raise ValueError(f"echo_fraction must lie in (0, 1), got {echo_fraction}")
+        moment = float(gx.amplitude) * (
+            0.5 * float(gx.rise_time) + fraction * float(gx.flat_time)
+        )
+        gx_pre = pp.make_trapezoid(channel="x", area=-moment, system=system)
+        area_err = abs(float(gx_pre.area) + moment)
+        if area_err > 1e-6 * max(abs(moment), 1.0):
+            raise RuntimeError(
+                f"prephaser area {gx_pre.area} does not cancel the readout moment {moment}"
+            )
+        if float(gx_pre.amplitude) * float(gx.amplitude) >= 0.0:
+            raise RuntimeError("prephaser and readout must have opposite signs")
+    return gx, gx_pre, adc, g_abs, bandwidth_hz
+
+
+def _phase_encode_blips(system: pp.Opts, ky: np.ndarray, gamma_hz_per_t: float):
+    gy_max = pp.make_trapezoid(channel="y", area=float(ky[0]), system=system)
+    gy_duration = float(pp.calc_duration(gy_max))
+    events = []
+    for value in ky:
+        gy = pp.make_trapezoid(
+            channel="y",
+            area=float(value),
+            duration=gy_duration,
+            system=system,
+        )
+        if abs(float(pp.calc_duration(gy)) - gy_duration) > 1e-12:
+            raise RuntimeError("phase-encode blips do not share one duration")
+        if abs(float(gy.area) - float(value)) > 1e-6 * max(abs(float(value)), 1.0):
+            raise RuntimeError(f"phase-encode area {gy.area} drifted from ky {value} 1/m")
+        if abs(float(gy.amplitude)) >= float(system.max_grad):
+            raise RuntimeError("phase-encode amplitude exceeds max_grad")
+        events.append(gy)
+    if float(events[0].amplitude) <= 0.0 or float(events[-1].amplitude) >= 0.0:
+        raise RuntimeError("the first phase-encode blip is positive and the last is negative")
+    steps = []
+    for value, gy in zip(ky, events):
+        steps.append(
+            {
+                "ky_per_m": float(value),
+                "area_per_m": float(gy.area),
+                "amplitude_Hz_per_m": float(gy.amplitude),
+                "amplitude_mT_per_m": float(gy.amplitude) / float(gamma_hz_per_t) * 1e3,
+                "rise_s": float(gy.rise_time),
+                "flat_s": float(gy.flat_time),
+                "fall_s": float(gy.fall_time),
+            }
+        )
+    return events, gy_duration, steps
+
+
+def _raster_delay(system: pp.Opts, seconds: float, *, what: str) -> float:
+    raster = float(system.grad_raster_time)
+    delay = round(float(seconds) / raster) * raster
+    if delay < raster - 1e-15:
+        raise ValueError(
+            f"{what} delay {delay} s is below one gradient raster ({seconds} s requested)"
+        )
+    return float(delay)
+
+
+def _zero_crossing(time_s: np.ndarray, values: np.ndarray) -> float | None:
+    time_s = np.asarray(time_s, dtype=np.float64).reshape(-1)
+    values = np.asarray(values, dtype=np.float64).reshape(-1)
+    hits = np.flatnonzero(values[:-1] * values[1:] <= 0.0)
+    if hits.size == 0:
+        return None
+    index = int(hits[0])
+    span = float(values[index + 1] - values[index])
+    if abs(span) < 1e-18:
+        return float(time_s[index])
+    frac = float(-values[index] / span)
+    return float(time_s[index] + frac * (time_s[index + 1] - time_s[index]))
+
+
+def _line_kspace(seq: pp.Sequence, n_adc: int) -> dict:
+    kspace = seq.calculate_kspace(output_as_dict=True)
+    kx = np.asarray(kspace["k_traj_adc"][0], dtype=np.float64).reshape(-1)
+    ky = np.asarray(kspace["k_traj_adc"][1], dtype=np.float64).reshape(-1)
+    t_adc = np.asarray(kspace["t_adc"], dtype=np.float64).reshape(-1)
+    t_ex = np.asarray(kspace["t_excitation"], dtype=np.float64).reshape(-1)
+    t_ref = np.asarray(kspace["t_refocusing"], dtype=np.float64).reshape(-1)
+    if kx.size % int(n_adc) != 0:
+        raise RuntimeError(f"ADC count {kx.size} is not a multiple of n_adc {n_adc}")
+    return {
+        "kx": kx,
+        "ky": ky,
+        "t_adc": t_adc,
+        "t_excitation": t_ex,
+        "t_refocusing": t_ref,
+    }
+
+
+def _readout_meta(
+    *,
+    gx,
+    gx_pre,
+    adc,
+    g_abs: float,
+    bandwidth_hz: float,
+    n_adc: int,
+    dwell_s: float,
+    fov_m: float,
+    readout_sign: float,
+    gamma_hz_per_t: float,
+    b0_tesla: float,
+    echo_fraction: float | None,
+    rf_duration: float,
+    flip_deg: float,
+) -> dict:
+    pre = gx_pre
+    return {
+        "n_adc": int(n_adc),
+        "dwell_s": float(dwell_s),
+        "fov_m": float(fov_m),
+        "bandwidth_hz": float(bandwidth_hz),
+        "pixel_bandwidth_hz": float(bandwidth_hz) / int(n_adc),
+        "delta_x_m": float(fov_m) / int(n_adc),
+        "g_abs_T_per_m": float(g_abs),
+        "g_abs_mT_per_m": float(g_abs) * 1e3,
+        "readout_sign": float(readout_sign),
+        "readout_amplitude_Hz_per_m": float(gx.amplitude),
+        "readout_area_per_m": float(gx.area),
+        "readout_rise_s": float(gx.rise_time),
+        "readout_flat_s": float(gx.flat_time),
+        "readout_fall_s": float(gx.fall_time),
+        "prephaser": pre is not None,
+        "echo_fraction": None if echo_fraction is None else float(echo_fraction),
+        "prephaser_amplitude_Hz_per_m": None if pre is None else float(pre.amplitude),
+        "prephaser_area_per_m": None if pre is None else float(pre.area),
+        "prephaser_rise_s": None if pre is None else float(pre.rise_time),
+        "prephaser_flat_s": None if pre is None else float(pre.flat_time),
+        "prephaser_fall_s": None if pre is None else float(pre.fall_time),
+        "prephaser_duration_s": 0.0 if pre is None else float(pp.calc_duration(pre)),
+        "rf_duration_s": float(rf_duration),
+        "rf_flip_deg": float(flip_deg),
+        "adc_delay_s": float(adc.delay),
+        "gamma_hz_per_t": float(gamma_hz_per_t),
+        "b0_tesla": float(b0_tesla),
+        "timing_ok": True,
+    }
+
+
+def gradient_echo_line(
+    *,
+    n_adc: int = 48,
+    dwell_s: float = 20e-6,
+    fov_m: float = 0.16,
+    readout_sign: float = -1.0,
+    echo_fraction: float | None = 0.5,
+    te_s: float | None = 20e-3,
+    adc_start_s: float | None = None,
+    flip_deg: float = 90.0,
+    rf_duration: float = 200e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """90° hard pulse, optional readout prephaser, then the readout plateau.
+
+    With a prephaser, ``te_s`` is the time from the RF center to the kx = 0
+    crossing. That crossing is ``echo_fraction`` of the way along the plateau.
+    It is the gradient echo. The ADC window starts earlier than this crossing.
+
+    With ``echo_fraction=None`` there is no prephaser. ``adc_start_s`` is the
+    time from the RF center to the first ADC sample. That interval is an
+    acquisition delay. It is not an echo time: kx does not return to 0, and
+    there is no 180°.
+    """
+    n_adc = int(n_adc)
+    dwell_s = float(dwell_s)
+    fov_m = float(fov_m)
+    if n_adc < 2 or n_adc % 2 != 0:
+        raise ValueError(f"n_adc must be an even integer >= 2, got {n_adc}")
+    if dwell_s <= 0.0 or fov_m <= 0.0 or float(rf_duration) <= 0.0:
+        raise ValueError("dwell_s, fov_m, and rf_duration must be positive")
+    if abs(abs(float(readout_sign)) - 1.0) > 1e-12:
+        raise ValueError(f"readout_sign must be +1 or -1, got {readout_sign}")
+    system = _imaging_system(b0_tesla)
+    if abs(float(system.gamma) - float(gamma_hz_per_t)) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    gx, gx_pre, adc, g_abs, bandwidth_hz = _readout_pair(
+        system,
+        n_adc=n_adc,
+        dwell_s=dwell_s,
+        fov_m=fov_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        echo_fraction=echo_fraction,
+    )
+    rf = _hard_pulse(system, np.deg2rad(flip_deg), rf_duration, "excitation")
+    _center, _block, tail = _rf_timing(system, rf, rf_duration)
+    pre_dur = 0.0 if gx_pre is None else float(pp.calc_duration(gx_pre))
+    if echo_fraction is None:
+        if te_s is not None:
+            raise ValueError("a readout with no prephaser has an acquisition delay, not te_s")
+        if adc_start_s is None or float(adc_start_s) <= 0.0:
+            raise ValueError("adc_start_s is required when there is no prephaser")
+        anchor = float(adc.delay) + 0.5 * dwell_s
+        delay = _raster_delay(
+            system,
+            float(adc_start_s) - tail - pre_dur - anchor,
+            what="acquisition delay",
+        )
+    else:
+        if te_s is None or float(te_s) <= 0.0:
+            raise ValueError("te_s must be positive when a prephaser forms the echo")
+        if adc_start_s is not None:
+            raise ValueError("adc_start_s is only for the readout with no prephaser")
+        anchor = float(gx.rise_time) + float(echo_fraction) * float(gx.flat_time)
+        delay = _raster_delay(
+            system, float(te_s) - tail - pre_dur - anchor, what="echo-time"
+        )
+    seq = pp.Sequence(system)
+    seq.add_block(rf)
+    seq.add_block(pp.make_delay(delay))
+    if gx_pre is not None:
+        seq.add_block(gx_pre)
+    seq.add_block(gx, adc)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"gradient-echo timing failed: {timing_errors[:3]}")
+    traced = _line_kspace(seq, n_adc)
+    if traced["t_refocusing"].size != 0:
+        raise RuntimeError("gradient echo has a refocusing pulse")
+    if traced["t_excitation"].size != 1:
+        raise RuntimeError("gradient-echo line should have one excitation")
+    t_ex = float(traced["t_excitation"][0])
+    t_adc = traced["t_adc"]
+    kx = traced["kx"]
+    crossing = _zero_crossing(t_adc, kx)
+    if echo_fraction is None:
+        if crossing is not None:
+            raise RuntimeError("kx returned to 0 without a prephaser")
+        if abs(float(t_adc[0]) - t_ex - float(adc_start_s)) > 1e-9:
+            raise RuntimeError(
+                f"first ADC sample at {float(t_adc[0]) - t_ex} s, requested {adc_start_s} s"
+            )
+        if not (abs(float(kx[-1])) > abs(float(kx[0])) > 0.0):
+            raise RuntimeError("without a prephaser |kx| should grow through the ADC")
+    else:
+        if crossing is None:
+            raise RuntimeError("prephaser did not bring kx through 0 during the ADC")
+        if abs(crossing - t_ex - float(te_s)) > 1e-9:
+            raise RuntimeError(
+                f"kx = 0 at {crossing - t_ex} s after the RF center, requested TE {te_s} s"
+            )
+    meta = _readout_meta(
+        gx=gx,
+        gx_pre=gx_pre,
+        adc=adc,
+        g_abs=g_abs,
+        bandwidth_hz=bandwidth_hz,
+        n_adc=n_adc,
+        dwell_s=dwell_s,
+        fov_m=fov_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        b0_tesla=b0_tesla,
+        echo_fraction=echo_fraction,
+        rf_duration=rf_duration,
+        flip_deg=flip_deg,
+    )
+    meta.update(
+        {
+            "kind": "gradient_echo_line",
+            "delay_s": delay,
+            "rf_delay_s": float(rf.delay),
+            "t_excitation_s": t_ex,
+            "t_adc_first_s": float(t_adc[0]),
+            "t_adc_last_s": float(t_adc[-1]),
+            "t_k0_s": None if crossing is None else float(crossing),
+            "te_s": None if echo_fraction is None else float(crossing - t_ex),
+            "adc_start_after_excitation_s": float(t_adc[0] - t_ex),
+            "kx_adc_per_m": [float(value) for value in kx],
+            "kx_adc_first_per_m": float(kx[0]),
+            "kx_adc_last_per_m": float(kx[-1]),
+            "refocusing_pulse": False,
+        }
+    )
+    return seq, meta
+
+
+def _cartesian_loop_meta(
+    meta: dict,
+    *,
+    n_phase: int,
+    fov_y_m: float,
+    recovery_s: float,
+    gy_duration: float,
+    steps,
+    block_durations,
+    ky,
+) -> dict:
+    meta = dict(meta)
+    meta.update(
+        {
+            "n_read": int(meta["n_adc"]),
+            "n_phase": int(n_phase),
+            "fov_x_m": float(meta["fov_m"]),
+            "fov_y_m": float(fov_y_m),
+            "delta_y_m": float(fov_y_m) / int(n_phase),
+            "delta_ky_per_m": -1.0 / float(fov_y_m),
+            "ky_first_per_m": float(ky[0]),
+            "ky_last_per_m": float(ky[-1]),
+            "ky_per_m": [float(value) for value in ky],
+            "gy_duration_s": float(gy_duration),
+            "gy_steps": steps,
+            "recovery_s": float(recovery_s),
+            "tr_s": float(sum(block_durations)),
+            "block_durations_s": [float(value) for value in block_durations],
+        }
+    )
+    return meta
+
+
+def gradient_echo_cartesian(
+    *,
+    n_read: int = 32,
+    n_phase: int = 32,
+    dwell_s: float = 20e-6,
+    fov_x_m: float = 0.16,
+    fov_y_m: float = 0.16,
+    te_s: float = 20e-3,
+    readout_sign: float = -1.0,
+    recovery_s: float = 15.0,
+    flip_deg: float = 90.0,
+    rf_duration: float = 200e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """Gradient-echo plane. kx = 0 at ``te_s`` after every excitation center.
+
+    Each line is a 90° hard pulse, a delay, a phase-encode blip, the readout
+    prephaser (half the plateau moment), and the readout. The prephaser, not
+    the delay alone, puts the echo at mid-plateau. The recovery wait returns
+    the next excitation to equilibrium. It is not an echo time. There is no 180°.
+    """
+    n_read = int(n_read)
+    n_phase = int(n_phase)
+    if n_phase < 2 or n_phase % 2 != 0:
+        raise ValueError(f"n_phase must be an even integer >= 2, got {n_phase}")
+    if float(recovery_s) <= 0.0:
+        raise ValueError("recovery_s must be positive")
+    system = _imaging_system(b0_tesla)
+    if abs(float(system.gamma) - float(gamma_hz_per_t)) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    gx, gx_pre, adc, g_abs, bandwidth_hz = _readout_pair(
+        system,
+        n_adc=n_read,
+        dwell_s=dwell_s,
+        fov_m=fov_x_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        echo_fraction=0.5,
+    )
+    ky = (n_phase / 2.0 - 0.5 - np.arange(n_phase, dtype=np.float64)) / float(fov_y_m)
+    gy_events, gy_duration, steps = _phase_encode_blips(system, ky, gamma_hz_per_t)
+    rf = _hard_pulse(system, np.deg2rad(flip_deg), rf_duration, "excitation")
+    _center, _block, tail = _rf_timing(system, rf, rf_duration)
+    pre_dur = float(pp.calc_duration(gx_pre))
+    anchor = float(gx.rise_time) + 0.5 * float(gx.flat_time)
+    delay = _raster_delay(
+        system,
+        float(te_s) - tail - gy_duration - pre_dur - anchor,
+        what="gradient-echo TE",
+    )
+    recovery = pp.make_delay(float(recovery_s))
+    seq = pp.Sequence(system)
+    for gy in gy_events:
+        seq.add_block(rf)
+        seq.add_block(pp.make_delay(delay))
+        seq.add_block(gy)
+        seq.add_block(gx_pre)
+        seq.add_block(gx, adc)
+        seq.add_block(recovery)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"gradient-echo cartesian timing failed: {timing_errors[:3]}")
+    traced = _line_kspace(seq, n_read)
+    if traced["t_refocusing"].size != 0:
+        raise RuntimeError("gradient-echo image has a refocusing pulse")
+    if traced["t_excitation"].size != n_phase:
+        raise RuntimeError(
+            f"expected {n_phase} excitations, got {traced['t_excitation'].size}"
+        )
+    t_ex = float(traced["t_excitation"][0])
+    t_adc = traced["t_adc"][:n_read]
+    kx = traced["kx"][:n_read]
+    crossing = _zero_crossing(t_adc, kx)
+    if crossing is None or abs(crossing - t_ex - float(te_s)) > 1e-9:
+        raise RuntimeError(f"image echo is not at TE={te_s} s (crossing {crossing})")
+    keys = list(seq.block_events)
+    block_durations = [float(pp.calc_duration(seq.get_block(key))) for key in keys[:6]]
+    meta = _readout_meta(
+        gx=gx,
+        gx_pre=gx_pre,
+        adc=adc,
+        g_abs=g_abs,
+        bandwidth_hz=bandwidth_hz,
+        n_adc=n_read,
+        dwell_s=dwell_s,
+        fov_m=fov_x_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        b0_tesla=b0_tesla,
+        echo_fraction=0.5,
+        rf_duration=rf_duration,
+        flip_deg=flip_deg,
+    )
+    meta = _cartesian_loop_meta(
+        meta,
+        n_phase=n_phase,
+        fov_y_m=fov_y_m,
+        recovery_s=recovery_s,
+        gy_duration=gy_duration,
+        steps=steps,
+        block_durations=block_durations,
+        ky=ky,
+    )
+    meta.update(
+        {
+            "kind": "gradient_echo_cartesian",
+            "delay_s": delay,
+            "rf_delay_s": float(rf.delay),
+            "t_excitation_s": t_ex,
+            "t_adc_first_s": float(t_adc[0]),
+            "t_adc_last_s": float(t_adc[-1]),
+            "t_k0_s": float(crossing),
+            "te_s": float(crossing - t_ex),
+            "adc_start_after_excitation_s": float(t_adc[0] - t_ex),
+            "kx_adc_first_per_m": float(kx[0]),
+            "kx_adc_last_per_m": float(kx[-1]),
+            "kx_mid_adc_per_m": 0.5 * (float(kx[n_read // 2 - 1]) + float(kx[n_read // 2])),
+            "refocusing_pulse": False,
+        }
+    )
+    return seq, meta
+
+
+def spin_echo_cartesian(
+    *,
+    n_read: int = 32,
+    n_phase: int = 32,
+    dwell_s: float = 20e-6,
+    fov_x_m: float = 0.16,
+    fov_y_m: float = 0.16,
+    te_s: float = 50e-3,
+    readout_sign: float = -1.0,
+    recovery_s: float = 15.0,
+    rf_duration: float = 200e-6,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """Spin-echo plane. The 180° is at TE/2 and kx = 0 is at TE.
+
+    Each line is a 90° hard pulse, a delay, a 180° hard pulse, a delay, the
+    phase-encode blip, the readout prephaser, and the readout. The prephaser
+    is after the 180°, so it plays the same role as in the gradient echo: it
+    puts kx = 0 halfway along the plateau. The two delays make that instant
+    equal to 2τ, with τ the 90°-center to 180°-center interval.
+
+    No crushers and no slice-select gradient. The recovery wait is not an
+    echo time.
+    """
+    n_read = int(n_read)
+    n_phase = int(n_phase)
+    te_s = float(te_s)
+    if te_s <= 0.0:
+        raise ValueError(f"te_s must be positive, got {te_s}")
+    if n_phase < 2 or n_phase % 2 != 0:
+        raise ValueError(f"n_phase must be an even integer >= 2, got {n_phase}")
+    if float(recovery_s) <= 0.0:
+        raise ValueError("recovery_s must be positive")
+    system = _imaging_system(b0_tesla)
+    if abs(float(system.gamma) - float(gamma_hz_per_t)) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    gx, gx_pre, adc, g_abs, bandwidth_hz = _readout_pair(
+        system,
+        n_adc=n_read,
+        dwell_s=dwell_s,
+        fov_m=fov_x_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        echo_fraction=0.5,
+    )
+    ky = (n_phase / 2.0 - 0.5 - np.arange(n_phase, dtype=np.float64)) / float(fov_y_m)
+    gy_events, gy_duration, steps = _phase_encode_blips(system, ky, gamma_hz_per_t)
+    rf90 = _hard_pulse(system, np.pi / 2.0, rf_duration, "excitation")
+    rf180 = _hard_pulse(system, np.pi, rf_duration, "refocusing")
+    center, _block, tail = _rf_timing(system, rf90, rf_duration)
+    pre_dur = float(pp.calc_duration(gx_pre))
+    anchor = float(gx.rise_time) + 0.5 * float(gx.flat_time)
+    delay1 = _raster_delay(
+        system, te_s / 2.0 - tail - center, what="spin-echo τ before the 180°"
+    )
+    delay2 = _raster_delay(
+        system,
+        te_s / 2.0 - tail - gy_duration - pre_dur - anchor,
+        what="spin-echo τ after the 180°",
+    )
+    recovery = pp.make_delay(float(recovery_s))
+    seq = pp.Sequence(system)
+    for gy in gy_events:
+        seq.add_block(rf90)
+        seq.add_block(pp.make_delay(delay1))
+        seq.add_block(rf180)
+        seq.add_block(pp.make_delay(delay2))
+        seq.add_block(gy)
+        seq.add_block(gx_pre)
+        seq.add_block(gx, adc)
+        seq.add_block(recovery)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"spin-echo cartesian timing failed: {timing_errors[:3]}")
+    traced = _line_kspace(seq, n_read)
+    if traced["t_excitation"].size != n_phase:
+        raise RuntimeError(
+            f"expected {n_phase} excitations, got {traced['t_excitation'].size}"
+        )
+    if traced["t_refocusing"].size != n_phase:
+        raise RuntimeError(
+            f"expected {n_phase} refocusing pulses, got {traced['t_refocusing'].size}"
+        )
+    t_ex = float(traced["t_excitation"][0])
+    t_ref = float(traced["t_refocusing"][0])
+    t_adc = traced["t_adc"][:n_read]
+    kx = traced["kx"][:n_read]
+    crossing = _zero_crossing(t_adc, kx)
+    if crossing is None or abs(crossing - t_ex - te_s) > 1e-9:
+        raise RuntimeError(f"spin-echo kx = 0 is not at TE={te_s} s")
+    if abs((t_ref - t_ex) - te_s / 2.0) > 1e-9:
+        raise RuntimeError(f"180° is not at TE/2 (τ={t_ref - t_ex} s, TE={te_s} s)")
+    if abs((crossing - t_ref) - te_s / 2.0) > 1e-9:
+        raise RuntimeError("the kx = 0 crossing is not one τ after the 180°")
+    keys = list(seq.block_events)
+    block_durations = [float(pp.calc_duration(seq.get_block(key))) for key in keys[:8]]
+    meta = _readout_meta(
+        gx=gx,
+        gx_pre=gx_pre,
+        adc=adc,
+        g_abs=g_abs,
+        bandwidth_hz=bandwidth_hz,
+        n_adc=n_read,
+        dwell_s=dwell_s,
+        fov_m=fov_x_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        b0_tesla=b0_tesla,
+        echo_fraction=0.5,
+        rf_duration=rf_duration,
+        flip_deg=90.0,
+    )
+    meta = _cartesian_loop_meta(
+        meta,
+        n_phase=n_phase,
+        fov_y_m=fov_y_m,
+        recovery_s=recovery_s,
+        gy_duration=gy_duration,
+        steps=steps,
+        block_durations=block_durations,
+        ky=ky,
+    )
+    meta.update(
+        {
+            "kind": "spin_echo_cartesian",
+            "delay_before_refocus_s": delay1,
+            "delay_after_refocus_s": delay2,
+            "rf_delay_s": float(rf90.delay),
+            "refocus_flip_deg": 180.0,
+            "t_excitation_s": t_ex,
+            "t_refocusing_s": t_ref,
+            "t_adc_first_s": float(t_adc[0]),
+            "t_adc_last_s": float(t_adc[-1]),
+            "t_k0_s": float(crossing),
+            "te_s": float(crossing - t_ex),
+            "tau_s": float(t_ref - t_ex),
+            "adc_start_after_excitation_s": float(t_adc[0] - t_ex),
+            "kx_adc_first_per_m": float(kx[0]),
+            "kx_adc_last_per_m": float(kx[-1]),
+            "kx_mid_adc_per_m": 0.5 * (float(kx[n_read // 2 - 1]) + float(kx[n_read // 2])),
+            "refocusing_pulse": True,
+        }
+    )
     return seq, meta
