@@ -59,6 +59,9 @@ jobs:
       - name: Run the 3D encoding demo
         run: python scripts/run_3d_encoding_demo.py --seed 42 --out /tmp/encoding_3d_ci
 
+      - name: Run the third-direction demo
+        run: python scripts/run_third_direction_demo.py --seed 42 --out /tmp/third_direction_ci
+
       - name: Run the gradient-echo TE demo
         run: python scripts/run_gradient_echo_te_demo.py --seed 42 --out /tmp/gradient_echo_te_ci
 

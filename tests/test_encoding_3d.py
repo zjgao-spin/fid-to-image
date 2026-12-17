@@ -198,24 +198,29 @@ def test_committed_seed42_outputs(bundle):
     assert abs(document["gradient"]["g_abs_mT_per_m"] - 7.339815858699736) < 1e-12
     assert document["gradient"]["readout_does_not_move"] is True
     assert document["gradient"]["n_excitations"] == 256
-    assert abs(document["fft"]["dft_scale"]["peak_ratio"] - bundle["volume"]["dft_scale"]["peak_ratio"]) < 1e-9
+    assert abs(document["fft"]["dft_scale"]["peak_ratio"] - bundle["volume"]["dft_scale"]["peak_ratio"]) < 1e-6
     saved = {row["name"]: row for row in document["volume_regions"]}
     for region in bundle["volume"]["regions"]:
         row = saved[region["name"]]
         assert row["partition_index"] == region["partition_index"]
-        assert abs(row["energy_fraction_on_partition"] - region["energy_fraction_on_partition"]) < 1e-9
-        assert abs(row["x_reconstructed_m"] - region["x_reconstructed_m"]) < 1e-9
-        assert abs(row["y_reconstructed_m"] - region["y_reconstructed_m"]) < 1e-9
+        # A fresh run on another CPU differs in the 9th digit. The quoted
+        # fraction is 0.999956.
+        assert abs(row["energy_fraction_on_partition"] - region["energy_fraction_on_partition"]) < 1e-7
+        assert abs(row["x_reconstructed_m"] - region["x_reconstructed_m"]) < 1e-6
+        assert abs(row["y_reconstructed_m"] - region["y_reconstructed_m"]) < 1e-6
     probes = {row["name"]: row for row in document["phase_probes"]}
     for probe in bundle["probes"]:
         saved_probe = probes[probe["name"]]
-        assert abs(saved_probe["max_abs_phase_error_rad"] - probe["max_abs_phase_error_rad"]) < 1e-12
-        assert abs(saved_probe["slope_rad_m"] - probe["slope_rad_m"]) < 1e-12
+        # The article quotes the phase residual to 1e-5 rad and the slope to 5e-7.
+        assert abs(saved_probe["max_abs_phase_error_rad"] - probe["max_abs_phase_error_rad"]) < 1e-8
+        assert abs(saved_probe["slope_rad_m"] - probe["slope_rad_m"]) < 1e-8
     span = document["fft"]["within_volume_plane_magnitudes"]
     fresh_span = bundle["volume"]["within_volume"]
-    assert abs(span["max_rel_magnitude_difference"] - fresh_span["max_rel_magnitude_difference"]) < 1e-9
-    assert abs(span["worst_x_m"] - fresh_span["worst_x_m"]) < 1e-12
-    assert abs(span["worst_y_m"] - fresh_span["worst_y_m"]) < 1e-12
+    # GitHub's CPU shifts this 0.006226 relative difference by about 1e-7.
+    # The article quotes 6.2e-3. The worst pixel must stay on the same sample.
+    assert abs(span["max_rel_magnitude_difference"] - fresh_span["max_rel_magnitude_difference"]) < 1e-6
+    assert abs(span["worst_x_m"] - fresh_span["worst_x_m"]) < 1e-6
+    assert abs(span["worst_y_m"] - fresh_span["worst_y_m"]) < 1e-6
     assert NEXT_ARTICLE in document["not_this_article"]
     for name in (
         "encoding_3d_sequence.png",
