@@ -215,9 +215,11 @@ def test_committed_seed42_outputs(bundle):
         assert abs(saved_probe["slope_rad_m"] - probe["slope_rad_m"]) < 1e-12
     span = document["fft"]["within_volume_plane_magnitudes"]
     fresh_span = bundle["volume"]["within_volume"]
-    assert abs(span["max_rel_magnitude_difference"] - fresh_span["max_rel_magnitude_difference"]) < 1e-9
-    assert abs(span["worst_x_m"] - fresh_span["worst_x_m"]) < 1e-12
-    assert abs(span["worst_y_m"] - fresh_span["worst_y_m"]) < 1e-12
+    # GitHub's CPU shifts this 0.006226 relative difference by about 1e-7.
+    # The article quotes 6.2e-3. The worst pixel must stay on the same sample.
+    assert abs(span["max_rel_magnitude_difference"] - fresh_span["max_rel_magnitude_difference"]) < 1e-6
+    assert abs(span["worst_x_m"] - fresh_span["worst_x_m"]) < 1e-6
+    assert abs(span["worst_y_m"] - fresh_span["worst_y_m"]) < 1e-6
     assert NEXT_ARTICLE in document["not_this_article"]
     for name in (
         "encoding_3d_sequence.png",
