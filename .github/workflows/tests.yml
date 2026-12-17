@@ -56,6 +56,9 @@ jobs:
       - name: Run the 2D reconstruction demo
         run: python scripts/run_2d_reconstruction_demo.py --seed 42 --out /tmp/reconstruction_2d_ci
 
+      - name: Run the 3D encoding demo
+        run: python scripts/run_3d_encoding_demo.py --seed 42 --out /tmp/encoding_3d_ci
+
       - name: Run the gradient-echo TE demo
         run: python scripts/run_gradient_echo_te_demo.py --seed 42 --out /tmp/gradient_echo_te_ci
 
