@@ -32,7 +32,7 @@ This repository is MIT. MRzero-Core, which the demos import, is AGPL-3.0.
 python scripts/run_teaching_demos.py list
 ```
 
-Each block names the demo, its teaching topic, the command, the output directory, the JSON file, and the seed. `list --json` prints the same fields as JSON, plus the English heading and the Python module.
+Each block names the demo, its teaching topic, the command, the output directory, the JSON file, the seed, the published article title, and the published URL. The blocks are in publication order. `list --json` prints the same fields, with the URL as `article_url`, plus the English heading and the Python module.
 
 The command in the listing is that demo's existing script. The entry runs the same simulation.
 
@@ -77,4 +77,16 @@ Figures and one JSON file per demo are under `docs/demo_outputs/<demo>/`. The li
 
 ## Articles
 
-The article title is the `article` line in the listing. The English heading is in `list --json` and is the title of the docs page. This repository and the README do not record published URLs for these articles. Use the titles in the listing and the docs pages.
+`list` follows publication order. The `article` line is the published title, and the `url` line is the column page. `list --json` records that page as `article_url`. The docs page named in the listing is where the checked quantities are written. The English heading in the JSON is that page's title.
+
+1. `fid_spectrum` — 自由感应衰减里的频率：采样、混叠和化学位移 — https://zhuanlan.zhihu.com/p/2112682855742678448
+2. `frequency_encoding` — 频率编码：读出梯度、投影和空间混叠 — https://zhuanlan.zhihu.com/p/2113704146549335067
+3. `chemical_shift_displacement` — 化学位移在图像上会沿频率编码方向错位 — https://zhuanlan.zhihu.com/p/2114033263190853528
+4. `slice_selection` — 层面选择：射频脉冲和层面轮廓 — https://zhuanlan.zhihu.com/p/2114712673053054624
+5. `phase_encoding` — 相位编码：k 空间怎样从一条线铺成一张面 — https://zhuanlan.zhihu.com/p/2115213005386536952
+6. `reconstruction_2d` — 二维重建：k 空间平面怎样变成图像 — https://zhuanlan.zhihu.com/p/2115419383623325057
+7. `brain_kspace_artifacts` — 脑组织上的伪影：截断、部分傅里叶、卷折、重影和拉链 — https://zhuanlan.zhihu.com/p/2115445258058216263
+8. `gradient_echo_te` — 预相位和梯度回波：图像里的回波时间 — https://zhuanlan.zhihu.com/p/2116652514779185393
+9. `encoding_3d` — 三维编码：两个相位编码方向上的体积 — https://zhuanlan.zhihu.com/p/2116927519932823048
+10. `third_direction` — 第三方向上的分辨和混叠：多层二维与三维容积 — https://zhuanlan.zhihu.com/p/2116942881520992878
+11. `same_spins` — 同一组自旋：从频谱、投影到图像 — https://zhuanlan.zhihu.com/p/2116961187325859253

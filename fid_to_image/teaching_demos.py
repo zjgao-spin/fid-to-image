@@ -51,6 +51,7 @@ class TeachingDemo:
     name: str
     topic: str
     article_title: str
+    article_url: str
     heading: str
     docs_page: str
     script: str
@@ -78,6 +79,7 @@ def _demo(
     name: str,
     topic: str,
     article_title: str,
+    article_url: str,
     heading: str,
     docs_page: str,
     script: str,
@@ -90,6 +92,7 @@ def _demo(
         name=name,
         topic=topic,
         article_title=article_title,
+        article_url=article_url,
         heading=heading,
         docs_page=docs_page,
         script=script,
@@ -100,14 +103,13 @@ def _demo(
     )
 
 
-# Teaching order: FID, readout, chemical shift, slice, phase encode,
-# 2D reconstruction, 3D encoding, the third direction, gradient echo,
-# k-space artifacts, then one spin list acquired four ways.
+# Publication order of the column 从序列到定量图.
 TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
     _demo(
         "fid_spectrum",
         "Sampling, aliasing, chemical shift, acquisition delay, spin echo, and flip angle.",
         "自由感应衰减里的频率：采样、混叠和化学位移",
+        "https://zhuanlan.zhihu.com/p/2112682855742678448",
         "Frequencies in a free-induction decay",
         "docs/fid-spectrum.md",
         "scripts/run_fid_spectrum_demo.py",
@@ -117,7 +119,8 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
     _demo(
         "frequency_encoding",
         "A readout gradient, field of view, pixel bandwidth, and spatial aliasing.",
-        "频率编码：一维投影、视野和空间混叠",
+        "频率编码：读出梯度、投影和空间混叠",
+        "https://zhuanlan.zhihu.com/p/2113704146549335067",
         "Frequency encoding: a 1D projection",
         "docs/frequency-encoding.md",
         "scripts/run_frequency_encoding_demo.py",
@@ -128,6 +131,7 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "chemical_shift_displacement",
         "Water and lipid at one position, and the shift in pixels when the pixel bandwidth changes.",
         "化学位移在图像上会沿频率编码方向错位",
+        "https://zhuanlan.zhihu.com/p/2114033263190853528",
         "Chemical-shift displacement along the readout",
         "docs/chemical-shift-displacement.md",
         "scripts/run_chemical_shift_displacement_demo.py",
@@ -138,6 +142,7 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "slice_selection",
         "A sinc played with a slice-select gradient, the nominal thickness, and the simulated profile along z.",
         "层面选择：射频脉冲和层面轮廓",
+        "https://zhuanlan.zhihu.com/p/2114712673053054624",
         "Slice selection: RF pulse and slice profile",
         "docs/slice-selection.md",
         "scripts/run_slice_selection_demo.py",
@@ -148,6 +153,7 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "phase_encoding",
         "A phase-encode blip before the readout, Cartesian lines of a small water phantom, the phase a spin carries, and wrap along y.",
         "相位编码：k 空间怎样从一条线铺成一张面",
+        "https://zhuanlan.zhihu.com/p/2115213005386536952",
         "Phase encoding: from one line to a plane",
         "docs/phase-encoding.md",
         "scripts/run_phase_encoding_demo.py",
@@ -158,6 +164,7 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "reconstruction_2d",
         "The filled Cartesian k-space plane, the two-dimensional Fourier transform, and the separate roles of matrix size, field of view, and zero-filling.",
         "二维重建：k 空间平面怎样变成图像",
+        "https://zhuanlan.zhihu.com/p/2115419383623325057",
         "Two-dimensional reconstruction",
         "docs/reconstruction-2d.md",
         "scripts/run_2d_reconstruction_demo.py",
@@ -165,9 +172,32 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "fid_to_image.reconstruction_2d",
     ),
     _demo(
+        "brain_kspace_artifacts",
+        "Truncation, a one-axis cut, fields of view smaller than the head, a partial-Fourier block, a Hamming window, regular and irregular phase-encode masks, periodic motion, one corrupted sample, and a narrowband zipper.",
+        "脑组织上的伪影：截断、部分傅里叶、卷折、重影和拉链",
+        "https://zhuanlan.zhihu.com/p/2115445258058216263",
+        "Cartesian k-space artifacts on one digital slice",
+        "docs/brain-kspace-artifacts.md",
+        "scripts/run_brain_kspace_artifacts_demo.py",
+        "docs/demo_outputs/brain_kspace_artifacts",
+        "fid_to_image.brain_kspace_artifacts",
+    ),
+    _demo(
+        "gradient_echo_te",
+        "The readout prephaser places the gradient echo at a designed echo time.",
+        "预相位和梯度回波：图像里的回波时间",
+        "https://zhuanlan.zhihu.com/p/2116652514779185393",
+        "Prephasing and the gradient echo",
+        "docs/gradient-echo-te.md",
+        "scripts/run_gradient_echo_te_demo.py",
+        "docs/demo_outputs/gradient_echo_te",
+        "fid_to_image.gradient_echo_te",
+    ),
+    _demo(
         "encoding_3d",
-        "This article adds a kz blip, stacks those planes into a volume, and reconstructs the volume with a 3D FFT.",
+        "kz phase encoding: a volume of kx–ky planes and a 3D FFT",
         "三维编码：两个相位编码方向上的体积",
+        "https://zhuanlan.zhihu.com/p/2116927519932823048",
         "Three-dimensional encoding",
         "docs/encoding-3d.md",
         "scripts/run_3d_encoding_demo.py",
@@ -178,6 +208,7 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "third_direction",
         "Resolution and aliasing along the third direction",
         "第三方向上的分辨和混叠：多层二维与三维容积",
+        "https://zhuanlan.zhihu.com/p/2116942881520992878",
         "Resolution and aliasing along the third direction",
         "docs/third-direction.md",
         "scripts/run_third_direction_demo.py",
@@ -185,29 +216,10 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "fid_to_image.third_direction",
     ),
     _demo(
-        "gradient_echo_te",
-        "The readout prephaser places the gradient echo at a designed echo time.",
-        "预相位和梯度回波：图像里的回波时间",
-        "Prephasing and the gradient echo",
-        "docs/gradient-echo-te.md",
-        "scripts/run_gradient_echo_te_demo.py",
-        "docs/demo_outputs/gradient_echo_te",
-        "fid_to_image.gradient_echo_te",
-    ),
-    _demo(
-        "brain_kspace_artifacts",
-        "Truncation, a one-axis cut, fields of view smaller than the head, a partial-Fourier block, a Hamming window, regular and irregular phase-encode masks, periodic motion, one corrupted sample, and a narrowband zipper.",
-        "k 空间伪影：截断、部分傅里叶、加窗、卷褶、鬼影、尖峰和拉链",
-        "Cartesian k-space artifacts on one digital slice",
-        "docs/brain-kspace-artifacts.md",
-        "scripts/run_brain_kspace_artifacts_demo.py",
-        "docs/demo_outputs/brain_kspace_artifacts",
-        "fid_to_image.brain_kspace_artifacts",
-    ),
-    _demo(
         "same_spins",
         "One list of water isochromats, acquired four ways.",
         "同一组自旋：从频谱、投影到图像",
+        "https://zhuanlan.zhihu.com/p/2116961187325859253",
         "Same spins",
         "docs/same-spins.md",
         "scripts/run_same_spins_demo.py",
@@ -237,6 +249,7 @@ def demo_record(demo: TeachingDemo) -> dict[str, object]:
         "json_name": demo.json_name,
         "seed": demo.seed,
         "article_title": demo.article_title,
+        "article_url": demo.article_url,
         "heading": demo.heading,
         "docs": demo.docs_page,
         "module": demo.module,
@@ -258,6 +271,7 @@ def format_listing(demos: tuple[TeachingDemo, ...] | None = None) -> str:
                     f"  json: {demo.json_name}",
                     f"  seed: {demo.seed}",
                     f"  article: {demo.article_title}",
+                    f"  url: {demo.article_url}",
                     f"  docs: {demo.docs_page}",
                 )
             )

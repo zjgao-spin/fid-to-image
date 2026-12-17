@@ -15,7 +15,7 @@ Without `--out`, a run writes that demo's directory under `docs/demo_outputs/`. 
 
 The agent skill for installing, listing, rerunning, and checking these simulations is [../.cursor/skills/teaching-demos/SKILL.md](../.cursor/skills/teaching-demos/SKILL.md). The catalog is [../.cursor/skills/teaching-demos/references/demos.md](../.cursor/skills/teaching-demos/references/demos.md).
 
-Article titles below are the titles in the docs pages. This repository does not record published URLs for those articles.
+The listing is in publication order. `article` is the published title, and `url` is the column page.
 
 ## Listing
 
@@ -27,6 +27,7 @@ fid_spectrum
   json: fid_spectrum.json
   seed: 42
   article: 自由感应衰减里的频率：采样、混叠和化学位移
+  url: https://zhuanlan.zhihu.com/p/2112682855742678448
   docs: docs/fid-spectrum.md
 
 frequency_encoding
@@ -35,7 +36,8 @@ frequency_encoding
   output: docs/demo_outputs/frequency_encoding
   json: frequency_encoding.json
   seed: 42
-  article: 频率编码：一维投影、视野和空间混叠
+  article: 频率编码：读出梯度、投影和空间混叠
+  url: https://zhuanlan.zhihu.com/p/2113704146549335067
   docs: docs/frequency-encoding.md
 
 chemical_shift_displacement
@@ -45,6 +47,7 @@ chemical_shift_displacement
   json: chemical_shift_displacement.json
   seed: 42
   article: 化学位移在图像上会沿频率编码方向错位
+  url: https://zhuanlan.zhihu.com/p/2114033263190853528
   docs: docs/chemical-shift-displacement.md
 
 slice_selection
@@ -54,6 +57,7 @@ slice_selection
   json: slice_selection.json
   seed: 42
   article: 层面选择：射频脉冲和层面轮廓
+  url: https://zhuanlan.zhihu.com/p/2114712673053054624
   docs: docs/slice-selection.md
 
 phase_encoding
@@ -63,6 +67,7 @@ phase_encoding
   json: phase_encoding.json
   seed: 42
   article: 相位编码：k 空间怎样从一条线铺成一张面
+  url: https://zhuanlan.zhihu.com/p/2115213005386536952
   docs: docs/phase-encoding.md
 
 reconstruction_2d
@@ -72,15 +77,37 @@ reconstruction_2d
   json: reconstruction_2d.json
   seed: 42
   article: 二维重建：k 空间平面怎样变成图像
+  url: https://zhuanlan.zhihu.com/p/2115419383623325057
   docs: docs/reconstruction-2d.md
 
+brain_kspace_artifacts
+  topic: Truncation, a one-axis cut, fields of view smaller than the head, a partial-Fourier block, a Hamming window, regular and irregular phase-encode masks, periodic motion, one corrupted sample, and a narrowband zipper.
+  command: python scripts/run_brain_kspace_artifacts_demo.py --seed 42
+  output: docs/demo_outputs/brain_kspace_artifacts
+  json: brain_kspace_artifacts.json
+  seed: 42
+  article: 脑组织上的伪影：截断、部分傅里叶、卷折、重影和拉链
+  url: https://zhuanlan.zhihu.com/p/2115445258058216263
+  docs: docs/brain-kspace-artifacts.md
+
+gradient_echo_te
+  topic: The readout prephaser places the gradient echo at a designed echo time.
+  command: python scripts/run_gradient_echo_te_demo.py --seed 42
+  output: docs/demo_outputs/gradient_echo_te
+  json: gradient_echo_te.json
+  seed: 42
+  article: 预相位和梯度回波：图像里的回波时间
+  url: https://zhuanlan.zhihu.com/p/2116652514779185393
+  docs: docs/gradient-echo-te.md
+
 encoding_3d
-  topic: This article adds a kz blip, stacks those planes into a volume, and reconstructs the volume with a 3D FFT.
+  topic: kz phase encoding: a volume of kx–ky planes and a 3D FFT
   command: python scripts/run_3d_encoding_demo.py --seed 42
   output: docs/demo_outputs/encoding_3d
   json: encoding_3d.json
   seed: 42
   article: 三维编码：两个相位编码方向上的体积
+  url: https://zhuanlan.zhihu.com/p/2116927519932823048
   docs: docs/encoding-3d.md
 
 third_direction
@@ -90,25 +117,8 @@ third_direction
   json: third_direction.json
   seed: 42
   article: 第三方向上的分辨和混叠：多层二维与三维容积
+  url: https://zhuanlan.zhihu.com/p/2116942881520992878
   docs: docs/third-direction.md
-
-gradient_echo_te
-  topic: The readout prephaser places the gradient echo at a designed echo time.
-  command: python scripts/run_gradient_echo_te_demo.py --seed 42
-  output: docs/demo_outputs/gradient_echo_te
-  json: gradient_echo_te.json
-  seed: 42
-  article: 预相位和梯度回波：图像里的回波时间
-  docs: docs/gradient-echo-te.md
-
-brain_kspace_artifacts
-  topic: Truncation, a one-axis cut, fields of view smaller than the head, a partial-Fourier block, a Hamming window, regular and irregular phase-encode masks, periodic motion, one corrupted sample, and a narrowband zipper.
-  command: python scripts/run_brain_kspace_artifacts_demo.py --seed 42
-  output: docs/demo_outputs/brain_kspace_artifacts
-  json: brain_kspace_artifacts.json
-  seed: 42
-  article: k 空间伪影：截断、部分傅里叶、加窗、卷褶、鬼影、尖峰和拉链
-  docs: docs/brain-kspace-artifacts.md
 
 same_spins
   topic: One list of water isochromats, acquired four ways.
@@ -117,5 +127,6 @@ same_spins
   json: same_spins.json
   seed: 42
   article: 同一组自旋：从频谱、投影到图像
+  url: https://zhuanlan.zhihu.com/p/2116961187325859253
   docs: docs/same-spins.md
 ```

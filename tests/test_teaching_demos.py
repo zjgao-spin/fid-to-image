@@ -61,12 +61,98 @@ def test_catalog_covers_every_demo_script():
         assert saved["seed"] == demo.seed
 
 
-def test_topics_and_titles_come_from_the_docs():
+# Publication order. Titles are the published column titles, including the two
+# that differ from older wording still present in the docs pages.
+PUBLISHED = (
+    (
+        "fid_spectrum",
+        "自由感应衰减里的频率：采样、混叠和化学位移",
+        "https://zhuanlan.zhihu.com/p/2112682855742678448",
+    ),
+    (
+        "frequency_encoding",
+        "频率编码：读出梯度、投影和空间混叠",
+        "https://zhuanlan.zhihu.com/p/2113704146549335067",
+    ),
+    (
+        "chemical_shift_displacement",
+        "化学位移在图像上会沿频率编码方向错位",
+        "https://zhuanlan.zhihu.com/p/2114033263190853528",
+    ),
+    (
+        "slice_selection",
+        "层面选择：射频脉冲和层面轮廓",
+        "https://zhuanlan.zhihu.com/p/2114712673053054624",
+    ),
+    (
+        "phase_encoding",
+        "相位编码：k 空间怎样从一条线铺成一张面",
+        "https://zhuanlan.zhihu.com/p/2115213005386536952",
+    ),
+    (
+        "reconstruction_2d",
+        "二维重建：k 空间平面怎样变成图像",
+        "https://zhuanlan.zhihu.com/p/2115419383623325057",
+    ),
+    (
+        "brain_kspace_artifacts",
+        "脑组织上的伪影：截断、部分傅里叶、卷折、重影和拉链",
+        "https://zhuanlan.zhihu.com/p/2115445258058216263",
+    ),
+    (
+        "gradient_echo_te",
+        "预相位和梯度回波：图像里的回波时间",
+        "https://zhuanlan.zhihu.com/p/2116652514779185393",
+    ),
+    (
+        "encoding_3d",
+        "三维编码：两个相位编码方向上的体积",
+        "https://zhuanlan.zhihu.com/p/2116927519932823048",
+    ),
+    (
+        "third_direction",
+        "第三方向上的分辨和混叠：多层二维与三维容积",
+        "https://zhuanlan.zhihu.com/p/2116942881520992878",
+    ),
+    (
+        "same_spins",
+        "同一组自旋：从频谱、投影到图像",
+        "https://zhuanlan.zhihu.com/p/2116961187325859253",
+    ),
+)
+
+
+def test_headings_match_the_docs_pages():
     for demo in list_demos():
         text = (ROOT / demo.docs_page).read_text()
-        assert demo.topic in text
-        assert demo.article_title in text
         assert f"# {demo.heading}" in text
+
+
+def test_catalog_uses_published_titles_urls_and_order():
+    demos = list_demos()
+    assert [(demo.name, demo.article_title, demo.article_url) for demo in demos] == list(PUBLISHED)
+    encoding = get_demo("encoding_3d")
+    assert encoding.topic == "kz phase encoding: a volume of kx–ky planes and a 3D FFT"
+    assert not encoding.topic.startswith("This article")
+    listing = format_listing()
+    page = (ROOT / "docs" / "teaching-demos.md").read_text()
+    skill = SKILL.read_text()
+    reference = REFERENCE.read_text()
+    retired = (
+        "频率编码：一维投影、视野和空间混叠",
+        "k 空间伪影：截断、部分傅里叶、加窗、卷褶、鬼影、尖峰和拉链",
+        "This article adds a kz blip",
+        "does not record published",
+        "Published article URLs are not",
+    )
+    for text in (listing, page, skill, reference):
+        for phrase in retired:
+            assert phrase not in text
+    for name, title, url in PUBLISHED:
+        for text in (listing, page, skill, reference):
+            assert title in text
+            assert url in text
+        assert f"url: {url}" in listing
 
 
 def test_listing_names_command_output_and_topic():
@@ -77,6 +163,7 @@ def test_listing_names_command_output_and_topic():
         assert f"command: {demo.command}" in listing
         assert f"output: {demo.output_dir}" in listing
         assert f"article: {demo.article_title}" in listing
+        assert f"url: {demo.article_url}" in listing
 
 
 def test_listing_is_in_the_docs_and_the_skill_reference():
@@ -110,12 +197,12 @@ def test_skill_is_about_running_and_checking():
     ):
         assert phrase in skill
     for demo in list_demos():
+        assert demo.article_title in skill
+        assert demo.article_url in skill
         assert demo.article_title in reference
+        assert demo.article_url in reference
         assert demo.command in reference
-    combined = (skill + reference).lower()
-    assert "pull request" not in combined
-    assert "zhihu" not in combined
-    assert "zhuanlan" not in combined
+    assert "pull request" not in (skill + reference).lower()
 
 
 def test_cli_list_and_json(capsys):
@@ -130,6 +217,8 @@ def test_cli_list_and_json(capsys):
         assert row["command"] == demo.command
         assert row["output_dir"] == demo.output_dir
         assert row["topic"] == demo.topic
+        assert row["article_title"] == demo.article_title
+        assert row["article_url"] == demo.article_url
         assert row["seed"] == 42
 
 
