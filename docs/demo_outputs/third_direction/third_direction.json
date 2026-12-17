@@ -1,0 +1,501 @@
+{
+  "method": "multislice_sinc_versus_3d_fourier_pixel",
+  "scope": "Multislice 2D and a non-selective 3D volume of the same water phantom, compared along z. The disk, ellipse, and bar keep their x, y, and PD and gain a prescribed extent along z. A fourth disk lies outside FOV_z. ADC means sampled signal points, not a diffusion coefficient. No 180\u00b0 and no chemical shift.",
+  "claim": "Multislice profiles and images are MRzero isochromat_sim ADC samples of the TBW-4 sinc. The profile is the first ADC sample, one coil per isochromat. The images weight nothing by hand: each ky line plays the sinc, the rephaser, and the readout. The 3D volume is a non-selective hard pulse and a kz blip, reconstructed with fftshift(fftn). \u0394z = FOV_z / Nz is the Fourier pixel. It is not the slice thickness. The slice gap is not an empty partition. The disk at z = \u221250 mm wraps by one FOV_z.",
+  "title_zh": "\u7b2c\u4e09\u65b9\u5411\u4e0a\u7684\u5206\u8fa8\u548c\u6df7\u53e0\uff1a\u591a\u5c42\u4e8c\u7ef4\u4e0e\u4e09\u7ef4\u5bb9\u79ef",
+  "previous_title_zh": "\u4e09\u7ef4\u7f16\u7801\uff1a\u4e24\u4e2a\u76f8\u4f4d\u7f16\u7801\u65b9\u5411\u4e0a\u7684\u4f53\u79ef",
+  "seed": 42,
+  "packages": {
+    "MRzeroCore": "1.6.1",
+    "pypulseq": "1.5.0.post2",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu"
+  },
+  "parameters_note": "Centers, sizes, PD, slice centers, the 5.0 mm extent, and the outside disk's z are prescribed teaching values. The in-plane lattice is 2.5 mm, the same lattice as the phase-encoding phantom. Along z the disk, the ellipse, and the bar are three planes at the center and at \u00b12.5 mm. The outside disk is one plane.",
+  "pulse": "90\u00b0 truncated sinc, time\u2013bandwidth product 4, duration 2.56 ms, apodization 0, center_pos 0.5. The envelope is numpy.sinc(BW_rf * (t \u2212 T/2)), and numpy.sinc(x) = sin(\u03c0 x)/(\u03c0 x). BW_rf = 4 / 2.56 ms = 1562.5 Hz is the full width of the rectangular spectrum of that infinite sinc. The plateau is Gz = +|Gz| with |Gz| = BW_rf / \u0394z_slice, so the nominal thickness is \u0394z_slice = BW_rf / ((\u03b3/2\u03c0)|Gz|). The rephaser area is \u2212\u00bd the slice-select area. A slice at z_s sets rf.freq_offset = Gz \u00b7 z_s. The phase offset stays 0.",
+  "profile_method": "Each profile is the first ADC sample of slice_select_excitation, after the rephaser. One coil reads each isochromat. samples_slicesel and samples_offres are both 256, the number of RF samples. MRzero's pulseq_rs importer uses samples_offres when the RF frequency offset is not zero, and that phase ramp is what moves the slice. The plotted profile is |Mxy|. Later samples in the short ADC differ by T2 over a few hundred microseconds, with the gradients off.",
+  "sign_convention": "MRzero applies exp(\u2212i 2\u03c0 (kx x + ky y + kz z)) with k = \u222b (\u03b3/2\u03c0) G dt. The readout plateau is Gx = \u2212|Gx|. ky and kz use (N/2 \u2212 1/2 \u2212 n) / FOV, first sample most positive, \u0394k = \u22121/FOV. Multislice images are fftshift(fft2) of each slice. The volume is fftshift(fftn) of the ADC array in order (kz, ky, kx). fftfreq is not reversed. Water is 0 Hz, so every isochromat's MRzero B0 is 0. Displayed 3D partitions are divided by Nz.",
+  "fov_formula": "Nominal slice thickness \u0394z_slice = BW_rf / ((\u03b3/2\u03c0)|Gz|). Slice spacing is the distance between slice centers. Slice gap = spacing \u2212 \u0394z_slice, the interval between nominal edges. Fourier pixel \u0394z = FOV_z / Nz, with FOV_z = 1/|\u0394kz|. In this prescription both lengths are 10.0 mm. They are not the same quantity.",
+  "limits": "\u0394z = FOV_z / Nz and the nominal slice thickness are both 10.0 mm here. That equality is the prescription, not an identity. The Fourier pixel is the sample spacing of one 3D FFT. The slice thickness is the nominal width of the sinc profile, BW_rf / ((\u03b3/2\u03c0)|Gz|). A slice gap is the unprescribed interval between those nominal widths. It is not an empty partition: the partition at z = +10 mm sits inside the gap and holds the bar. Aliasing along z wraps a spin by an integer multiple of FOV_z. Signal on a neighboring partition from a slab whose planes are not exactly on a bin is the Fourier kernel of those planes, not a wrap. A small multislice signal from the outside disk is the tail of the slice profile, not a replica. The 3D excitation is a non-selective 90\u00b0 hard pulse, the same pulse as the previous article. No slab-selective pulse is played. The 15 s wait returns each excitation to equilibrium, so T1 saturation from a neighbor slice is not included. The planes are the object. They are not a filled continuum. This is not a scanner measurement.",
+  "prescription": {
+    "slice_thickness_m": 0.01,
+    "slice_spacing_m": 0.02,
+    "slice_gap_m": 0.01,
+    "slice_centers_m": [
+      -0.02,
+      0.0,
+      0.02
+    ],
+    "nominal_intervals_m": [
+      [
+        -0.025,
+        -0.015
+      ],
+      [
+        -0.005,
+        0.005
+      ],
+      [
+        0.015,
+        0.025
+      ]
+    ],
+    "gap_intervals_m": [
+      [
+        -0.015,
+        -0.005
+      ],
+      [
+        0.005,
+        0.015
+      ]
+    ],
+    "fov_z_m": 0.08,
+    "n_partition": 8,
+    "fourier_pixel_m": 0.01,
+    "partition_z_m": [
+      -0.04,
+      -0.03,
+      -0.02,
+      -0.01,
+      0.0,
+      0.01,
+      0.02,
+      0.03
+    ],
+    "lengths_equal_m": true,
+    "lengths_are_different_quantities": true,
+    "outside_z_m": -0.05,
+    "wrapped_z_m": 0.03,
+    "wrapped_partition_index": 7,
+    "fov_shift_phase": -1.0
+  },
+  "phantom": [
+    {
+      "name": "disk",
+      "kind": "disk",
+      "role": "nominal_slice",
+      "x_m": -0.05,
+      "y_m": -0.02,
+      "z_m": -0.02,
+      "pd": 1.0,
+      "planes_m": [
+        -0.0225,
+        -0.02,
+        -0.0175
+      ],
+      "extent_m": 0.0049999999999999975,
+      "n_inplane": 81,
+      "n_isochromats": 243
+    },
+    {
+      "name": "ellipse",
+      "kind": "ellipse",
+      "role": "nominal_slice",
+      "x_m": 0.04,
+      "y_m": 0.015,
+      "z_m": 0.0,
+      "pd": 0.55,
+      "planes_m": [
+        -0.0025,
+        0.0,
+        0.0025
+      ],
+      "extent_m": 0.005,
+      "n_inplane": 103,
+      "n_isochromats": 309
+    },
+    {
+      "name": "bar",
+      "kind": "rectangle",
+      "role": "slice_gap",
+      "x_m": 0.005,
+      "y_m": 0.06,
+      "z_m": 0.01,
+      "pd": 0.8,
+      "planes_m": [
+        0.0075,
+        0.01,
+        0.0125
+      ],
+      "extent_m": 0.005000000000000001,
+      "n_inplane": 119,
+      "n_isochromats": 357
+    },
+    {
+      "name": "outside_disk",
+      "kind": "disk",
+      "role": "outside_fov_z",
+      "x_m": 0.06,
+      "y_m": -0.05,
+      "z_m": -0.05,
+      "pd": 0.7,
+      "planes_m": [
+        -0.05
+      ],
+      "extent_m": 0.0,
+      "n_inplane": 49,
+      "n_isochromats": 49
+    }
+  ],
+  "simulation": {
+    "engine": "MRzeroCore.isochromat_sim",
+    "builder_multislice": "fid_to_image.sequences.slice_selective_cartesian",
+    "builder_profile": "fid_to_image.sequences.slice_select_excitation",
+    "builder_volume": "fid_to_image.sequences.phase_encode_volume",
+    "B0_tesla": 3.0,
+    "gamma_bar_1H_Hz_per_T": 42576000.0,
+    "f0_Hz": 127728000.0,
+    "water_ppm": 4.7,
+    "mrzero_B0_Hz": 0.0,
+    "spin_count": 1,
+    "T2dash_s": 1000000.0,
+    "nyquist_per_m": 1000000000.0,
+    "perfect_spoiling": false,
+    "noise": "none",
+    "samples_slicesel": 256,
+    "samples_offres": 256,
+    "samples_onres_volume": 1,
+    "exact_trajectories": true,
+    "backend": "pulseq_rs",
+    "readout_sign": -1.0,
+    "recovery_s": 15.0,
+    "chemical_shift": "All regions are water at 4.70 ppm = 0 Hz.",
+    "volume_slice_select": false,
+    "multislice_kz_blip": false
+  },
+  "gradient": {
+    "g_slice_mT_per_m": 3.669907929349868,
+    "rf_bandwidth_hz": 1562.4999999999998,
+    "g_readout_mT_per_m": 7.339815858699736,
+    "pixel_bandwidth_hz": 1562.4999999999998,
+    "delta_x_m": 0.005,
+    "delta_y_m": 0.005,
+    "gy_first_mT_per_m": 16.252449401406558,
+    "gz_phase_first_mT_per_m": 5.408285369568227,
+    "delta_kz_per_m": -12.5,
+    "kz_first_per_m": 43.75,
+    "n_multislice_excitations": 96,
+    "n_volume_excitations": 256
+  },
+  "profile": {
+    "fwhm_m": 0.010041625568271557,
+    "fwhm_error_m": 4.162556827155654e-05,
+    "center_magnitude": 0.9884248971944598,
+    "sidelobe_peak_z_m": 0.0072500000000000064,
+    "sidelobe_peak_relative": 0.17245869774165629,
+    "shift_max_abs": 7.96073341036152e-06,
+    "nominal_integral_fraction": 0.8312832172693067,
+    "adjacent_gap_integral_fraction": 0.11837550129781566,
+    "nominal_mean": 0.9197328348398006,
+    "gap_mean": 0.07112285330755438,
+    "shapes": [
+      {
+        "name": "disk",
+        "role": "nominal_slice",
+        "slices": [
+          {
+            "slice_z_m": -0.02,
+            "mean_abs": 0.9564479103369311,
+            "mean_over_center": 0.9676451567357951
+          },
+          {
+            "slice_z_m": 0.0,
+            "mean_abs": 0.011880292118476235,
+            "mean_over_center": 0.012019418118864868
+          },
+          {
+            "slice_z_m": 0.02,
+            "mean_abs": 0.0027135476057003963,
+            "mean_over_center": 0.0027453142628901333
+          }
+        ]
+      },
+      {
+        "name": "ellipse",
+        "role": "nominal_slice",
+        "slices": [
+          {
+            "slice_z_m": -0.02,
+            "mean_abs": 0.011880258716158111,
+            "mean_over_center": 0.012019342280134128
+          },
+          {
+            "slice_z_m": 0.0,
+            "mean_abs": 0.9564467864004649,
+            "mean_over_center": 0.9676474045880861
+          },
+          {
+            "slice_z_m": 0.02,
+            "mean_abs": 0.01188025470784982,
+            "mean_over_center": 0.012019333151816759
+          }
+        ]
+      },
+      {
+        "name": "bar",
+        "role": "slice_gap",
+        "slices": [
+          {
+            "slice_z_m": -0.02,
+            "mean_abs": 0.004966313075981088,
+            "mean_over_center": 0.005024454278031569
+          },
+          {
+            "slice_z_m": 0.0,
+            "mean_abs": 0.08096855316546613,
+            "mean_over_center": 0.08191674794441829
+          },
+          {
+            "slice_z_m": 0.02,
+            "mean_abs": 0.08096864238353699,
+            "mean_over_center": 0.08191651707728216
+          }
+        ]
+      },
+      {
+        "name": "outside_disk",
+        "role": "outside_fov_z",
+        "slices": [
+          {
+            "slice_z_m": -0.02,
+            "mean_abs": 0.004892322055038391,
+            "mean_over_center": 0.004949597035641949
+          },
+          {
+            "slice_z_m": 0.0,
+            "mean_abs": 0.0016887766710158175,
+            "mean_over_center": 0.0017085533517106181
+          },
+          {
+            "slice_z_m": 0.02,
+            "mean_abs": 0.0008249946878277256,
+            "mean_over_center": 0.0008346526438468214
+          }
+        ]
+      }
+    ]
+  },
+  "errors": {
+    "multislice_max_rel_model_error": 1.2204955261924212e-06,
+    "volume_max_rel_model_error": 9.685135860750343e-07
+  },
+  "multislice_shapes": [
+    {
+      "name": "disk",
+      "role": "nominal_slice",
+      "z_m": -0.02,
+      "planes_m": [
+        -0.0225,
+        -0.02,
+        -0.0175
+      ],
+      "extent_m": 0.0049999999999999975,
+      "pd": 1.0,
+      "n_isochromats": 243,
+      "window_sum": [
+        246972.54296684085,
+        1119.106613521328,
+        242.53063908455843
+      ],
+      "peak_index": 0,
+      "peak_z_m": -0.02,
+      "peak_fraction": 0.9945169156682233,
+      "x_reconstructed_m": -0.050000004008366815,
+      "y_reconstructed_m": -0.020000004047411497,
+      "efficiency": 1016.3479134437895
+    },
+    {
+      "name": "ellipse",
+      "role": "nominal_slice",
+      "z_m": 0.0,
+      "planes_m": [
+        -0.0025,
+        0.0,
+        0.0025
+      ],
+      "extent_m": 0.005,
+      "pd": 0.55,
+      "n_isochromats": 309,
+      "window_sum": [
+        774.3763017202301,
+        170653.4853201891,
+        784.1301231931494
+      ],
+      "peak_index": 1,
+      "peak_z_m": 0.0,
+      "peak_fraction": 0.9909500702644437,
+      "x_reconstructed_m": 0.039999326106088945,
+      "y_reconstructed_m": 0.015000744598960543,
+      "efficiency": 1004.1393664029955
+    },
+    {
+      "name": "bar",
+      "role": "slice_gap",
+      "z_m": 0.01,
+      "planes_m": [
+        0.0075,
+        0.01,
+        0.0125
+      ],
+      "extent_m": 0.005000000000000001,
+      "pd": 0.8,
+      "n_isochromats": 357,
+      "window_sum": [
+        510.6017585869463,
+        14847.994552992219,
+        14846.212555497848
+      ],
+      "peak_index": 1,
+      "peak_z_m": 0.0,
+      "peak_fraction": 0.4915771729705069,
+      "x_reconstructed_m": 0.005002443841159397,
+      "y_reconstructed_m": 0.059999111413678974,
+      "efficiency": 51.98877644605118
+    },
+    {
+      "name": "outside_disk",
+      "role": "outside_fov_z",
+      "z_m": -0.05,
+      "planes_m": [
+        -0.05
+      ],
+      "extent_m": 0.0,
+      "pd": 0.7,
+      "n_isochromats": 49,
+      "window_sum": [
+        180.79352906505957,
+        64.07487917792801,
+        29.973412373401942
+      ],
+      "peak_index": 0,
+      "peak_z_m": -0.02,
+      "peak_fraction": 0.657809385266015,
+      "x_reconstructed_m": 0.06008863060683168,
+      "y_reconstructed_m": -0.04988427651509969,
+      "efficiency": 5.27094836924372
+    }
+  ],
+  "volume_shapes": [
+    {
+      "name": "disk",
+      "role": "nominal_slice",
+      "z_m": -0.02,
+      "planes_m": [
+        -0.0225,
+        -0.02,
+        -0.0175
+      ],
+      "extent_m": 0.0049999999999999975,
+      "pd": 1.0,
+      "n_isochromats": 243,
+      "window_sum": [
+        2192.992431640625,
+        10269.46484375,
+        246104.96875,
+        10269.4091796875,
+        2193.9501953125,
+        689.8639526367188,
+        0.27453210949897766,
+        690.5252075195312
+      ],
+      "peak_index": 2,
+      "peak_z_m": -0.02,
+      "peak_fraction": 0.9034310766662798,
+      "x_reconstructed_m": -0.05000000353294134,
+      "y_reconstructed_m": -0.02000000378396846,
+      "efficiency": 1012.7776491769547
+    },
+    {
+      "name": "ellipse",
+      "role": "nominal_slice",
+      "z_m": 0.0,
+      "planes_m": [
+        -0.0025,
+        0.0,
+        0.0025
+      ],
+      "extent_m": 0.005,
+      "pd": 0.55,
+      "n_isochromats": 309,
+      "window_sum": [
+        1.047773838043213,
+        476.5496520996094,
+        1517.1036376953125,
+        7096.94091796875,
+        170040.53125,
+        7354.8046875,
+        1521.510498046875,
+        492.0459899902344
+      ],
+      "peak_index": 4,
+      "peak_z_m": 0.0,
+      "peak_fraction": 0.9020692264072451,
+      "x_reconstructed_m": 0.04000053900476996,
+      "y_reconstructed_m": 0.014999426479328174,
+      "efficiency": 1000.5326934392467
+    },
+    {
+      "name": "bar",
+      "role": "slice_gap",
+      "z_m": 0.01,
+      "planes_m": [
+        0.0075,
+        0.01,
+        0.0125
+      ],
+      "extent_m": 0.005000000000000001,
+      "pd": 0.8,
+      "n_isochromats": 357,
+      "window_sum": [
+        783.0953369140625,
+        0.16196151077747345,
+        783.2725219726562,
+        2490.63623046875,
+        11659.326171875,
+        279456.28125,
+        11661.1328125,
+        2490.260009765625
+      ],
+      "peak_index": 5,
+      "peak_z_m": 0.01,
+      "peak_fraction": 0.9034414756442876,
+      "x_reconstructed_m": 0.00499999443936261,
+      "y_reconstructed_m": 0.060000046498809904,
+      "efficiency": 978.4883797268907
+    },
+    {
+      "name": "outside_disk",
+      "role": "outside_fov_z",
+      "z_m": -0.05,
+      "planes_m": [
+        -0.05
+      ],
+      "extent_m": 0.0,
+      "pd": 0.7,
+      "n_isochromats": 49,
+      "window_sum": [
+        0.07647651433944702,
+        0.39511626958847046,
+        9.21872329711914,
+        0.5154487490653992,
+        9.878586769104004,
+        3.056246280670166,
+        0.14270512759685516,
+        36225.515625
+      ],
+      "peak_index": 7,
+      "peak_z_m": 0.03,
+      "peak_fraction": 0.9993576807040221,
+      "x_reconstructed_m": 0.06000000608236789,
+      "y_reconstructed_m": -0.05000002919241738,
+      "efficiency": 1056.1374817784258
+    }
+  ],
+  "figures": [
+    "third_direction_sequence.png",
+    "third_direction_profile_gap.png",
+    "third_direction_slices_vs_partitions.png",
+    "third_direction_alias_z.png"
+  ]
+}

@@ -3,11 +3,15 @@
 Hard-pulse pulse-acquire and spin echo, a frequency-encoding readout, a
 slice-selective sinc played with a slice-select gradient, a Cartesian
 phase-encode loop in front of that readout, a second phase-encode loop that
-stacks those planes into a kx–ky–kz volume, and gradient-echo and spin-echo
-readouts whose echo time is the time from the excitation center to kx = 0.
+stacks those planes into a kx–ky–kz volume, a multislice Cartesian loop that
+shifts the same sinc with an RF frequency offset, and gradient-echo and
+spin-echo readouts whose echo time is the time from the excitation center to
+kx = 0.
 """
 
 from __future__ import annotations
+
+from copy import copy
 
 import numpy as np
 import pypulseq as pp
@@ -414,6 +418,7 @@ def slice_select_excitation(
     duration_s: float = 2.56e-3,
     time_bw_product: float = 4.0,
     slice_thickness_m: float = 0.010,
+    slice_offset_m: float = 0.0,
     n_adc: int = 16,
     dwell_s: float = 20e-6,
     b0_tesla: float = 3.0,
@@ -437,11 +442,16 @@ def slice_select_excitation(
     center. The ADC is a sample of transverse magnetization after that
     rephaser. It is not an echo time: there is no 180°.
 
+    ``slice_offset_m`` sets ``rf.freq_offset = Gz * slice_offset_m``, with
+    ``Gz`` the plateau in Hz/m. The phase offset stays 0. Offset 0 leaves the
+    pulse on resonance, centered at z = 0.
+
     No phase-encode and no readout gradient.
     """
     duration_s = float(duration_s)
     time_bw_product = float(time_bw_product)
     slice_thickness_m = float(slice_thickness_m)
+    slice_offset_m = float(slice_offset_m)
     dwell_s = float(dwell_s)
     gamma_hz_per_t = float(gamma_hz_per_t)
     flip_deg = float(flip_deg)
@@ -492,7 +502,11 @@ def slice_select_excitation(
     if int(np.asarray(rf.signal).size) != n_rf:
         raise RuntimeError(f"expected {n_rf} RF samples, got {np.asarray(rf.signal).size}")
     if abs(float(rf.freq_offset)) > 1e-9 or abs(float(rf.phase_offset)) > 1e-9:
-        raise RuntimeError("slice-select RF is on resonance with zero phase offset")
+        raise RuntimeError("make_sinc_pulse did not start on resonance with zero phase offset")
+    freq_offset = float(gz.amplitude) * slice_offset_m
+    rf.freq_offset = freq_offset
+    if abs(float(rf.phase_offset)) > 1e-9:
+        raise RuntimeError("a slice offset is a frequency offset; the phase offset stays 0")
     if gz.channel != "z" or gzr.channel != "z":
         raise RuntimeError("slice-select gradients must be on z")
     if abs(float(gz.flat_time) - duration_s) > 1e-12:
@@ -561,6 +575,8 @@ def slice_select_excitation(
         "rf_min_Hz": float(np.min(np.real(np.asarray(rf.signal)))),
         "bandwidth_hz": bandwidth_hz,
         "slice_thickness_requested_m": slice_thickness_m,
+        "slice_offset_m": slice_offset_m,
+        "rf_freq_offset_hz": freq_offset,
         "predicted_thickness_m": bandwidth_hz / g_hz_per_m,
         "g_plateau_Hz_per_m": g_hz_per_m,
         "g_abs_T_per_m": g_abs,
@@ -1872,6 +1888,239 @@ def phase_encode_volume(
         "gamma_hz_per_t": gamma_hz_per_t,
         "b0_tesla": float(b0_tesla),
         "slice_select": False,
+        "timing_ok": True,
+    }
+    return seq, meta
+
+
+def slice_selective_cartesian(
+    *,
+    slice_offsets_m: tuple[float, ...] | list[float],
+    n_read: int = 32,
+    n_phase: int = 32,
+    dwell_s: float = 20e-6,
+    fov_x_m: float = 0.16,
+    fov_y_m: float = 0.16,
+    slice_thickness_m: float = 0.010,
+    rf_duration_s: float = 2.56e-3,
+    time_bw_product: float = 4.0,
+    readout_sign: float = -1.0,
+    recovery_s: float = 15.0,
+    flip_deg: float = 90.0,
+    b0_tesla: float = 3.0,
+    gamma_hz_per_t: float = 42_576_000.0,
+) -> tuple[pp.Sequence, dict]:
+    """Slice-selective sinc, a ky blip, then the centered readout, for each slice.
+
+    The sinc is the slice-selection pulse: time–bandwidth product 4, duration
+    2.56 ms, no apodization, ``center_pos`` 0.5, rephaser area −½ the
+    slice-select area. Slice ``s`` sets ``rf.freq_offset = Gz * z_s`` with the
+    phase offset left at 0. The outer loop is the slice. The inner loop is ky
+    from ``phase_encode_ordinates``. There is no kz blip.
+
+    The readout matches the phase-encoding demo. The prephaser centers kx in
+    the ADC window. That interval centers kx. It is not an echo time. The
+    rephaser makes kz at the ADC equal kz at the RF center. That interval is
+    not an echo time either. ``recovery_s`` is a wait. It is not an echo time.
+    """
+    offsets = tuple(float(value) for value in slice_offsets_m)
+    n_read = int(n_read)
+    n_phase = int(n_phase)
+    dwell_s = float(dwell_s)
+    fov_x_m = float(fov_x_m)
+    fov_y_m = float(fov_y_m)
+    slice_thickness_m = float(slice_thickness_m)
+    rf_duration_s = float(rf_duration_s)
+    time_bw_product = float(time_bw_product)
+    recovery_s = float(recovery_s)
+    gamma_hz_per_t = float(gamma_hz_per_t)
+    flip_deg = float(flip_deg)
+    if len(offsets) < 1:
+        raise ValueError("slice_offsets_m must contain at least one slice")
+    if n_read < 2 or n_read % 2 != 0:
+        raise ValueError(f"n_read must be an even integer >= 2, got {n_read}")
+    if dwell_s <= 0 or fov_x_m <= 0 or fov_y_m <= 0 or slice_thickness_m <= 0:
+        raise ValueError("dwell, fields of view, and slice thickness must be positive")
+    if recovery_s <= 0:
+        raise ValueError(f"recovery_s must be positive, got {recovery_s}")
+    if abs(abs(float(readout_sign)) - 1.0) > 1e-12:
+        raise ValueError(f"readout_sign must be +1 or -1, got {readout_sign}")
+
+    system = pp.Opts(
+        max_grad=30,
+        grad_unit="mT/m",
+        max_slew=130,
+        slew_unit="T/m/s",
+        rf_dead_time=100e-6,
+        adc_dead_time=20e-6,
+        rf_raster_time=10e-6,
+        grad_raster_time=10e-6,
+        rf_ringdown_time=0.0,
+        B0=float(b0_tesla),
+    )
+    if abs(float(system.gamma) - gamma_hz_per_t) > 1e-6:
+        raise RuntimeError(
+            f"pypulseq gamma {system.gamma} does not match γ/(2π) = {gamma_hz_per_t}"
+        )
+    raster = float(system.rf_raster_time)
+    n_rf = int(round(rf_duration_s / raster))
+    if n_rf < 2 or abs(n_rf * raster - rf_duration_s) > 1e-12:
+        raise ValueError(
+            f"rf_duration_s={rf_duration_s} is not a positive multiple of the RF raster {raster}"
+        )
+    bandwidth_hz = time_bw_product / rf_duration_s
+    rf, gz, gzr = pp.make_sinc_pulse(
+        flip_angle=np.deg2rad(flip_deg),
+        system=system,
+        duration=rf_duration_s,
+        slice_thickness=slice_thickness_m,
+        time_bw_product=time_bw_product,
+        apodization=0.0,
+        center_pos=0.5,
+        return_gz=True,
+        use="excitation",
+        delay=0.0,
+    )
+    if int(np.asarray(rf.signal).size) != n_rf:
+        raise RuntimeError(f"expected {n_rf} RF samples, got {np.asarray(rf.signal).size}")
+    if abs(float(rf.freq_offset)) > 1e-9 or abs(float(rf.phase_offset)) > 1e-9:
+        raise RuntimeError("make_sinc_pulse did not start on resonance with zero phase offset")
+    if abs(float(gz.amplitude) - bandwidth_hz / slice_thickness_m) > 1e-6 * abs(float(gz.amplitude)):
+        raise RuntimeError("slice-select plateau is not BW_rf / thickness")
+    if abs(float(gzr.area) + 0.5 * float(gz.area)) > 1e-6 * abs(float(gz.area)):
+        raise RuntimeError("rephaser area is not −½ the slice-select area")
+
+    ky = phase_encode_ordinates(n_phase, fov_y_m)
+    gy_events, _gy_duration, gy_steps = _phase_encode_blips(system, ky, gamma_hz_per_t)
+    gx, gx_pre, adc, g_abs, readout_bandwidth_hz = _readout_pair(
+        system,
+        n_adc=n_read,
+        dwell_s=dwell_s,
+        fov_m=fov_x_m,
+        readout_sign=readout_sign,
+        gamma_hz_per_t=gamma_hz_per_t,
+        echo_fraction=0.5,
+    )
+    if gx_pre is None:
+        raise RuntimeError("the multislice readout is missing its prephaser")
+    recovery = pp.make_delay(recovery_s)
+    seq = pp.Sequence(system)
+    freq_offsets = []
+    for offset in offsets:
+        rf_slice = copy(rf)
+        rf_slice.signal = np.array(rf.signal, copy=True)
+        rf_slice.freq_offset = float(gz.amplitude) * float(offset)
+        freq_offsets.append(float(rf_slice.freq_offset))
+        for gy in gy_events:
+            seq.add_block(rf_slice, gz)
+            seq.add_block(gzr)
+            seq.add_block(gy)
+            seq.add_block(gx_pre)
+            seq.add_block(gx, adc)
+            seq.add_block(recovery)
+    timing_ok, timing_errors = seq.check_timing()
+    if not timing_ok:
+        raise RuntimeError(f"multislice timing failed: {timing_errors[:3]}")
+    refocus = np.asarray(seq.calculate_kspace(output_as_dict=True)["t_refocusing"])
+    if refocus.size != 0:
+        raise RuntimeError("multislice sequence has a refocusing pulse")
+
+    n_slice = len(offsets)
+    n_exc = n_slice * n_phase
+    kspace = seq.calculate_kspace(output_as_dict=True)
+    kx_adc = np.asarray(kspace["k_traj_adc"][0], dtype=np.float64).reshape(n_exc, n_read)
+    ky_adc = np.asarray(kspace["k_traj_adc"][1], dtype=np.float64).reshape(n_exc, n_read)
+    kz_adc = np.asarray(kspace["k_traj_adc"][2], dtype=np.float64).reshape(n_exc, n_read)
+    t_adc = np.asarray(kspace["t_adc"], dtype=np.float64).reshape(n_exc, n_read)
+    kx_line = kx_adc[0]
+    kx_center = 0.5 * (float(kx_line[n_read // 2 - 1]) + float(kx_line[n_read // 2]))
+    if abs(kx_center) > 1e-3:
+        raise RuntimeError(f"kx is not centered at mid-ADC (kx={kx_center} 1/m)")
+    if float(np.max(np.abs(kx_adc - kx_line[None, :]))) > 1e-3:
+        raise RuntimeError("kx differs between lines")
+    if float(np.max(ky_adc.max(axis=1) - ky_adc.min(axis=1))) > 1e-3:
+        raise RuntimeError("ky changes during a readout")
+    if float(np.max(kz_adc.max(axis=1) - kz_adc.min(axis=1))) > 1e-3:
+        raise RuntimeError("kz changes during a readout")
+    ky_played = ky_adc.mean(axis=1).reshape(n_slice, n_phase)
+    if float(np.max(np.abs(ky_played - ky[None, :]))) > 1e-3:
+        raise RuntimeError("played ky left the prescribed ordinates")
+    kz_line = float(np.mean(kz_adc[0]))
+    if float(np.max(np.abs(kz_adc - kz_line))) > 1e-3:
+        raise RuntimeError("kz at the ADC is not the same on every line")
+
+    keys = list(seq.block_events)
+    if len(keys) != 6 * n_exc:
+        raise RuntimeError(f"expected {6 * n_exc} blocks, got {len(keys)}")
+    block_durations = [float(pp.calc_duration(seq.get_block(key))) for key in keys[:6]]
+    g_hz_per_m = float(gz.amplitude)
+    meta = {
+        "kind": "slice_selective_cartesian",
+        "n_read": n_read,
+        "n_phase": n_phase,
+        "n_slice": n_slice,
+        "n_excitations": n_exc,
+        "n_rf": n_rf,
+        "loop_order": "slice outer, ky inner, kx readout",
+        "dwell_s": dwell_s,
+        "fov_x_m": fov_x_m,
+        "fov_y_m": fov_y_m,
+        "bandwidth_hz": readout_bandwidth_hz,
+        "rf_bandwidth_hz": bandwidth_hz,
+        "pixel_bandwidth_hz": readout_bandwidth_hz / n_read,
+        "delta_x_m": fov_x_m / n_read,
+        "delta_y_m": fov_y_m / n_phase,
+        "slice_thickness_m": slice_thickness_m,
+        "predicted_thickness_m": bandwidth_hz / g_hz_per_m,
+        "slice_offsets_m": list(offsets),
+        "rf_freq_offset_hz": freq_offsets,
+        "g_slice_Hz_per_m": g_hz_per_m,
+        "g_slice_T_per_m": g_hz_per_m / gamma_hz_per_t,
+        "g_slice_mT_per_m": g_hz_per_m / gamma_hz_per_t * 1e3,
+        "g_abs_T_per_m": g_abs,
+        "g_abs_mT_per_m": g_abs * 1e3,
+        "readout_sign": float(readout_sign),
+        "readout_amplitude_Hz_per_m": float(gx.amplitude),
+        "readout_rise_s": float(gx.rise_time),
+        "readout_flat_s": float(gx.flat_time),
+        "readout_fall_s": float(gx.fall_time),
+        "prephaser_area_per_m": float(gx_pre.area),
+        "prephaser_amplitude_Hz_per_m": float(gx_pre.amplitude),
+        "prephaser_rise_s": float(gx_pre.rise_time),
+        "prephaser_flat_s": float(gx_pre.flat_time),
+        "prephaser_fall_s": float(gx_pre.fall_time),
+        "rf_duration_s": float(rf.shape_dur),
+        "rf_delay_s": float(rf.delay),
+        "rf_flip_deg": flip_deg,
+        "rf_peak_Hz": float(np.max(np.real(np.asarray(rf.signal)))),
+        "time_bw_product": time_bw_product,
+        "apodization": 0.0,
+        "center_pos": 0.5,
+        "gz_area_per_m": float(gz.area),
+        "gz_delay_s": float(gz.delay),
+        "gz_rise_s": float(gz.rise_time),
+        "gz_flat_s": float(gz.flat_time),
+        "gz_fall_s": float(gz.fall_time),
+        "gzr_area_per_m": float(gzr.area),
+        "gzr_rise_s": float(gzr.rise_time),
+        "gzr_flat_s": float(gzr.flat_time),
+        "gzr_fall_s": float(gzr.fall_time),
+        "rephaser_over_slice_select_area": float(gzr.area) / float(gz.area),
+        "kz_adc_per_m": kz_line,
+        "kx_mid_adc_per_m": kx_center,
+        "adc_first_s": float(t_adc[0, 0]),
+        "adc_sample_s": [float(value) for value in t_adc[0]],
+        "ky_first_per_m": float(ky[0]),
+        "ky_last_per_m": float(ky[-1]),
+        "delta_ky_per_m": -1.0 / fov_y_m,
+        "gy_first_mT_per_m": float(gy_steps[0]["amplitude_mT_per_m"]),
+        "gy_steps": gy_steps,
+        "recovery_s": recovery_s,
+        "block_durations_s": block_durations,
+        "gamma_hz_per_t": gamma_hz_per_t,
+        "b0_tesla": float(b0_tesla),
+        "slice_select": True,
+        "kz_phase_encode": False,
         "timing_ok": True,
     }
     return seq, meta
