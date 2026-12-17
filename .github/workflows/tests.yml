@@ -35,6 +35,9 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
 
+      - name: List the teaching demos
+        run: python scripts/run_teaching_demos.py list
+
       - name: Run tests
         run: pytest tests/ -q
 
