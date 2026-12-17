@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The three-dimensional encoding demo keeps that disk, ellipse, and bar and gives each shape one z. The ky loop is still one plane. A second phase-encode blip steps kz, those planes become a volume, and a 3D FFT puts each shape on its own partition. Δz = FOV_z / Nz is the Fourier pixel along z. Slice thickness, a slice gap, and aliasing along z are left to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」. That comparison gives the same disk, ellipse, and bar a 5.0 mm extent along z. Three sinc slices have a nominal thickness of 10.0 mm and a gap of 10.0 mm. A non-selective volume with FOV_z = 80 mm and Nz = 8 has a Fourier pixel of 10.0 mm as well. Those two 10.0 mm lengths are not the same quantity. The bar sits in the gap and on the +10 mm partition. A disk at z = −50 mm wraps to +30 mm in the volume. The multislice images do not wrap it. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The three-dimensional encoding demo keeps that disk, ellipse, and bar and gives each shape one z. The ky loop is still one plane. A second phase-encode blip steps kz, those planes become a volume, and a 3D FFT puts each shape on its own partition. Δz = FOV_z / Nz is the Fourier pixel along z. Slice thickness, a slice gap, and aliasing along z are left to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」. That comparison gives the same disk, ellipse, and bar a 5.0 mm extent along z. Three sinc slices have a nominal thickness of 10.0 mm and a gap of 10.0 mm. A non-selective volume with FOV_z = 80 mm and Nz = 8 has a Fourier pixel of 10.0 mm as well. Those two 10.0 mm lengths are not the same quantity. The bar sits in the gap and on the +10 mm partition. A disk at z = −50 mm wraps to +30 mm in the volume. The multislice images do not wrap it. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them. The same-spins demo keeps the disk, the ellipse, and the bar at the z values from the 3D encoding demo and acquires that one list four ways: a spectrum with no gradient, a 1D projection, a 2D image, and 3D partitions.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -23,6 +23,7 @@ python scripts/run_3d_encoding_demo.py --seed 42
 python scripts/run_third_direction_demo.py --seed 42
 python scripts/run_gradient_echo_te_demo.py --seed 42
 python scripts/run_brain_kspace_artifacts_demo.py --seed 42
+python scripts/run_same_spins_demo.py --seed 42
 ```
 
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
@@ -44,6 +45,8 @@ Figures and `third_direction.json` are written to `docs/demo_outputs/third_direc
 Figures and `gradient_echo_te.json` are written to `docs/demo_outputs/gradient_echo_te/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `brain_kspace_artifacts.json` are written to `docs/demo_outputs/brain_kspace_artifacts/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `same_spins.json` are written to `docs/demo_outputs/same_spins/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -235,6 +238,24 @@ k 空间伪影：截断、部分傅里叶、加窗、卷褶、鬼影、尖峰和
 - F12 `brain_kspace_zipper.png` — one readout frequency, and the line at x = +4.00 cm
 
 The measured matrix sizes, fields of view, outer |k|, profile values, and wrap distances are in [docs/brain-kspace-artifacts.md](docs/brain-kspace-artifacts.md).
+
+## Same spins: spectrum, projection, image
+
+One list of spins. The disk, ellipse, and bar keep their phase-encoding positions, PD, and T2, and the z values from the 3D encoding demo. Every isochromat is water at 4.70 ppm = 0 Hz. 303 isochromats, PD sum 232.85. The spectrum, the 1D projection, the 2D image, and the 3D partitions are four acquisitions of that list.
+
+The spectrum has no gradient. Its ADC is the FID set-A window, N = 512, dwell 0.5 ms, so the line can be seen. The peak is at 0 Hz. The bins above 1% of the peak run from −105.5 Hz to +105.5 Hz. The bin nearest −434.3 Hz is 2.65×10⁻³ of the peak. That dwell is not the imaging dwell.
+
+The projection, the 2D image, and the 3D partitions share the imaging readout: dwell 20 µs, FOV 16 cm, N = 32, |Gx| = 7.3398 mT/m, pixel bandwidth 1562.5 Hz. The projection has no Gy and no Gz. The 2D image adds ky and does not resolve z. The 3D partitions add kz. Δz = 2.0 cm. The disk, ellipse, and bar land on −4, 0, and +4 cm, with 0.999956, 0.997890, and 0.999897 of their window energy on that partition. Projection and 2D centers of mass agree in x to 87.5 µm. The prephaser centers kx. It is not an echo time.
+
+同一组自旋：从频谱、投影到图像
+
+- F1 `same_spins_four_views.png` — 频谱, 一维投影, 二维图像, 三维分区
+- F2 `same_spins_object.png` — the shared spins and the parameters that stay fixed
+- F3 `same_spins_spectrum.png` — the decay and the line at 0 Hz
+- F4 `same_spins_projection.png` — Gx only, the three shapes on the x axis
+- F5 `same_spins_images.png` — the plane and the eight partitions
+
+The parameters, the shared readout, and the committed numbers are in [docs/same-spins.md](docs/same-spins.md).
 
 ## References
 

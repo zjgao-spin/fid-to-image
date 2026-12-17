@@ -1,0 +1,338 @@
+{
+  "method": "shared_water_spins_spectrum_projection_image",
+  "scope": "One list of water isochromats, acquired four ways: a spectrum with no gradient, a 1D frequency-encoded projection, a 2D image, and 3D partitions. ADC means sampled signal points, not a diffusion coefficient. The spins, the field, the chemical shift, PD, and T2 do not change.",
+  "title_zh": "\u540c\u4e00\u7ec4\u81ea\u65cb\uff1a\u4ece\u9891\u8c31\u3001\u6295\u5f71\u5230\u56fe\u50cf",
+  "seed": 42,
+  "packages": {
+    "MRzeroCore": "1.6.1",
+    "pypulseq": "1.5.0.post2",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu"
+  },
+  "parameters_note": "The disk, ellipse, and bar are the phase-encoding phantom on the same 2.5 mm lattice. Every isochromat of a shape sits at that shape's z from the 3D encoding demo. PD and T2 are those teaching values. The spectrum window is the FID set-A ADC. The projection, the 2D image, and the 3D partitions share one readout.",
+  "not_this_article": "This is not a tour of the earlier articles and it does not refit them. Spectral aliasing, acquisition delay, flip angle, spatial wrap, pixel bandwidth, chemical-shift displacement, the point-spread function, zero-filling, slice selection, the slice gap, aliasing along z, and echo-time contrast stay where they were measured. The prephaser centers kx. It is not an echo time. The 15 s wait between lines is a recovery. It is not an echo time. The spectrum dwell is not the imaging dwell. \u0394z = FOV_z / Nz labels the partitions. It is not a slice thickness.",
+  "views": [
+    "\u9891\u8c31",
+    "\u4e00\u7ef4\u6295\u5f71",
+    "\u4e8c\u7ef4\u56fe\u50cf",
+    "\u4e09\u7ef4\u5206\u533a"
+  ],
+  "phantom": {
+    "n_isochromats": 303,
+    "pd_sum": 232.85000000000002,
+    "spins_sha256": "f8a0ad74157f168dd91cf4ce546a47eadfdfca6ca9e6e2073de6e752153a126d",
+    "sample_spacing_m": 0.0025,
+    "water_ppm": 4.7,
+    "water_Hz": 0.0,
+    "T2_s": 0.15,
+    "T1_s": 1.0,
+    "regions": [
+      {
+        "name": "disk",
+        "kind": "disk",
+        "x_m": -0.05,
+        "y_m": -0.02,
+        "z_m": -0.04,
+        "x_cm": -5.0,
+        "y_cm": -2.0,
+        "z_cm": -4.0,
+        "PD": 1.0,
+        "T2_s": 0.15,
+        "T1_s": 1.0,
+        "n_isochromats": 81,
+        "radius_m": 0.0125,
+        "semi_x_m": 0.0,
+        "semi_y_m": 0.0,
+        "width_m": 0.0,
+        "height_m": 0.0
+      },
+      {
+        "name": "ellipse",
+        "kind": "ellipse",
+        "x_m": 0.04,
+        "y_m": 0.015,
+        "z_m": 0.0,
+        "x_cm": 4.0,
+        "y_cm": 1.5,
+        "z_cm": 0.0,
+        "PD": 0.55,
+        "T2_s": 0.15,
+        "T1_s": 1.0,
+        "n_isochromats": 103,
+        "radius_m": 0.0,
+        "semi_x_m": 0.012,
+        "semi_y_m": 0.0175,
+        "width_m": 0.0,
+        "height_m": 0.0
+      },
+      {
+        "name": "bar",
+        "kind": "rectangle",
+        "x_m": 0.005,
+        "y_m": 0.06,
+        "z_m": 0.04,
+        "x_cm": 0.5,
+        "y_cm": 6.0,
+        "z_cm": 4.0,
+        "PD": 0.8,
+        "T2_s": 0.15,
+        "T1_s": 1.0,
+        "n_isochromats": 119,
+        "radius_m": 0.0,
+        "semi_x_m": 0.0,
+        "semi_y_m": 0.0,
+        "width_m": 0.04,
+        "height_m": 0.015
+      }
+    ]
+  },
+  "field": {
+    "B0_T": 3.0,
+    "gamma_bar_Hz_per_T": 42576000.0,
+    "f0_Hz": 127728000.0,
+    "water_ppm": 4.7
+  },
+  "same_across_views": {
+    "spins": "one list, passed to all four simulations",
+    "B0_T": 3.0,
+    "gamma_bar_Hz_per_T": 42576000.0,
+    "chemical_shift_Hz": 0.0,
+    "flip_deg": 90.0,
+    "T2_s": 0.15,
+    "seed": 42
+  },
+  "readout_shared_by_projection_2d_3d": {
+    "dwell_s": 2e-05,
+    "fov_m": 0.16,
+    "n_read": 32,
+    "g_abs_T_per_m": 0.007339815858699736,
+    "g_abs_mT_per_m": 7.339815858699736,
+    "pixel_bandwidth_hz": 1562.4999999999998,
+    "delta_x_m": 0.005,
+    "readout_sign": -1.0,
+    "projection_g_abs_mT_per_m": 7.339815858699736,
+    "plane_g_abs_mT_per_m": 7.339815858699736,
+    "volume_g_abs_mT_per_m": 7.339815858699736
+  },
+  "spectrum": {
+    "builder": "fid_to_image.sequences.pulse_acquire",
+    "gradients": false,
+    "n_adc": 512,
+    "dwell_s": 0.0005000000237487257,
+    "adc_duration_s": 0.256,
+    "resolution_hz": 3.90625,
+    "sw_hz": 1000.0,
+    "peak_hz": 0.0,
+    "peak_magnitude": 57132.68175665789,
+    "neighbor_over_peak": 0.2621347192601505,
+    "n_bins_above_1_percent": 55,
+    "above_1_percent_min_hz": -105.46874499050342,
+    "above_1_percent_max_hz": 105.46874499050342,
+    "quiet_hz": -433.59372940540294,
+    "quiet_over_peak": 0.002647133963986255,
+    "pd_sum": 232.85000000000002,
+    "t_first_s": 0.000369999987015035,
+    "first_sample_real": 232.2769775390625,
+    "first_sample_imag": -4.456003807717934e-05,
+    "max_abs_imag_over_abs_peak": 3.5200786691264956e-05,
+    "max_rel_error": 3.5230116992382124e-05,
+    "apodization": "none",
+    "zero_filling": "none"
+  },
+  "projection": {
+    "builder": "fid_to_image.sequences.frequency_encode_readout",
+    "n_adc": 32,
+    "ky_max_abs_per_m": 0.0,
+    "kz_max_abs_per_m": 0.0,
+    "max_rel_error": 7.272508349811047e-07,
+    "regions": [
+      {
+        "name": "disk",
+        "x_m": -0.05,
+        "y_m": -0.02,
+        "z_m": -0.04,
+        "PD": 1.0,
+        "x_com_m": -0.050004914431736824,
+        "x_offset_m": -4.914431736821601e-06,
+        "x_at_max_m": -0.045000000000000005,
+        "peak_magnitude": 619.3413270602946,
+        "window_sum": 2586.4749080150273
+      },
+      {
+        "name": "ellipse",
+        "x_m": 0.04,
+        "y_m": 0.015,
+        "z_m": 0.0,
+        "PD": 0.55,
+        "x_com_m": 0.04007933384548959,
+        "x_offset_m": 7.933384548958894e-05,
+        "x_at_max_m": 0.035,
+        "peak_magnitude": 481.5266241542366,
+        "window_sum": 1812.66962141026
+      },
+      {
+        "name": "bar",
+        "x_m": 0.005,
+        "y_m": 0.06,
+        "z_m": 0.04,
+        "PD": 0.8,
+        "x_com_m": 0.0049196601980367035,
+        "x_offset_m": -8.033980196329657e-05,
+        "x_at_max_m": 0.02,
+        "peak_magnitude": 393.8708660043739,
+        "window_sum": 3042.0045281872253
+      }
+    ]
+  },
+  "image_2d": {
+    "builder": "fid_to_image.sequences.phase_encode_cartesian",
+    "signal_shape": [
+      32,
+      32
+    ],
+    "max_rel_error": 1.2973254613340725e-06,
+    "delta_y_m": 0.005,
+    "regions": [
+      {
+        "name": "disk",
+        "x_m": -0.05,
+        "y_m": -0.02,
+        "z_m": -0.04,
+        "x_reconstructed_m": -0.04999993160740071,
+        "y_reconstructed_m": -0.02000005367827239,
+        "x_offset_m": 6.839259929225516e-08,
+        "y_offset_m": -5.367827238950129e-08
+      },
+      {
+        "name": "ellipse",
+        "x_m": 0.04,
+        "y_m": 0.015,
+        "z_m": 0.0,
+        "x_reconstructed_m": 0.039991849239778374,
+        "y_reconstructed_m": 0.01501166622965616,
+        "x_offset_m": -8.15076022162714e-06,
+        "y_offset_m": 1.1666229656160862e-05
+      },
+      {
+        "name": "bar",
+        "x_m": 0.005,
+        "y_m": 0.06,
+        "z_m": 0.04,
+        "x_reconstructed_m": 0.00499986996463831,
+        "y_reconstructed_m": 0.06000009509616773,
+        "x_offset_m": -1.3003536169023389e-07,
+        "y_offset_m": 9.50961677320672e-08
+      }
+    ],
+    "apodization": "none",
+    "zero_filling": "none"
+  },
+  "image_3d": {
+    "builder": "fid_to_image.sequences.phase_encode_volume",
+    "signal_shape": [
+      8,
+      32,
+      32
+    ],
+    "delta_z_m": 0.02,
+    "n_excitations": 256,
+    "max_rel_error": 1.6600360714760732e-06,
+    "z_m": [
+      -0.08,
+      -0.06,
+      -0.04,
+      -0.02,
+      0.0,
+      0.02,
+      0.04,
+      0.06
+    ],
+    "regions": [
+      {
+        "name": "disk",
+        "partition_index": 2,
+        "expected_partition_index": 2,
+        "partition_z_m": -0.04,
+        "x_reconstructed_m": -0.05000000317857776,
+        "y_reconstructed_m": -0.02000000396926293,
+        "energy_fraction_on_partition": 0.999956489579853
+      },
+      {
+        "name": "ellipse",
+        "partition_index": 4,
+        "expected_partition_index": 4,
+        "partition_z_m": 0.0,
+        "x_reconstructed_m": 0.04000000103501733,
+        "y_reconstructed_m": 0.015000009478894575,
+        "energy_fraction_on_partition": 0.9978896953232023
+      },
+      {
+        "name": "bar",
+        "partition_index": 6,
+        "expected_partition_index": 6,
+        "partition_z_m": 0.04,
+        "x_reconstructed_m": 0.005000001041139564,
+        "y_reconstructed_m": 0.060000044697333485,
+        "energy_fraction_on_partition": 0.9998973913785826
+      }
+    ],
+    "apodization": "none",
+    "zero_filling": "none",
+    "display_scale": "partition magnitude in the figures is divided by Nz"
+  },
+  "x_agreement": [
+    {
+      "name": "disk",
+      "x_prescribed_m": -0.05,
+      "projection_x_com_m": -0.050004914431736824,
+      "projection_x_at_max_m": -0.045000000000000005,
+      "image_2d_x_m": -0.04999993160740071,
+      "image_2d_y_m": -0.02000005367827239,
+      "projection_minus_prescribed_m": -4.914431736821601e-06,
+      "image_2d_minus_prescribed_x_m": 6.839259929225516e-08,
+      "image_2d_minus_prescribed_y_m": -5.367827238950129e-08,
+      "projection_minus_image_2d_x_m": -4.982824336113856e-06
+    },
+    {
+      "name": "ellipse",
+      "x_prescribed_m": 0.04,
+      "projection_x_com_m": 0.04007933384548959,
+      "projection_x_at_max_m": 0.035,
+      "image_2d_x_m": 0.039991849239778374,
+      "image_2d_y_m": 0.01501166622965616,
+      "projection_minus_prescribed_m": 7.933384548958894e-05,
+      "image_2d_minus_prescribed_x_m": -8.15076022162714e-06,
+      "image_2d_minus_prescribed_y_m": 1.1666229656160862e-05,
+      "projection_minus_image_2d_x_m": 8.748460571121608e-05
+    },
+    {
+      "name": "bar",
+      "x_prescribed_m": 0.005,
+      "projection_x_com_m": 0.0049196601980367035,
+      "projection_x_at_max_m": 0.02,
+      "image_2d_x_m": 0.00499986996463831,
+      "image_2d_y_m": 0.06000009509616773,
+      "projection_minus_prescribed_m": -8.033980196329657e-05,
+      "image_2d_minus_prescribed_x_m": -1.3003536169023389e-07,
+      "image_2d_minus_prescribed_y_m": 9.50961677320672e-08,
+      "projection_minus_image_2d_x_m": -8.020976660160634e-05
+    }
+  ],
+  "simulation": {
+    "engine": "MRzeroCore.isochromat_sim",
+    "backend": "pulseq_rs",
+    "exact_trajectories": true,
+    "samples_onres": 1,
+    "mrzero_B0_Hz": 0.0,
+    "noise": "none",
+    "chemical_shift": "Every isochromat is water at 4.70 ppm = 0 Hz.",
+    "slice_select": false
+  },
+  "figures": [
+    "same_spins_four_views.png",
+    "same_spins_object.png",
+    "same_spins_spectrum.png",
+    "same_spins_projection.png",
+    "same_spins_images.png"
+  ]
+}

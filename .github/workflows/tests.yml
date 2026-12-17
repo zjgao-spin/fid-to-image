@@ -67,3 +67,6 @@ jobs:
 
       - name: Run the brain k-space artifact demo
         run: python scripts/run_brain_kspace_artifacts_demo.py --seed 42 --out /tmp/brain_kspace_ci
+
+      - name: Run the same-spins demo
+        run: python scripts/run_same_spins_demo.py --seed 42 --out /tmp/same_spins_ci
