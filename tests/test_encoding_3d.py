@@ -203,9 +203,9 @@ def test_committed_seed42_outputs(bundle):
     for region in bundle["volume"]["regions"]:
         row = saved[region["name"]]
         assert row["partition_index"] == region["partition_index"]
-            # A fresh run on another CPU differs in the 9th digit. The quoted
-            # fraction is 0.999956.
-            assert abs(row["energy_fraction_on_partition"] - region["energy_fraction_on_partition"]) < 1e-7
+        # A fresh run on another CPU differs in the 9th digit. The quoted
+        # fraction is 0.999956.
+        assert abs(row["energy_fraction_on_partition"] - region["energy_fraction_on_partition"]) < 1e-7
         assert abs(row["x_reconstructed_m"] - region["x_reconstructed_m"]) < 1e-9
         assert abs(row["y_reconstructed_m"] - region["y_reconstructed_m"]) < 1e-9
     probes = {row["name"]: row for row in document["phase_probes"]}
