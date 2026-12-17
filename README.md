@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The three-dimensional encoding demo keeps that disk, ellipse, and bar and gives each shape one z. The ky loop is still one plane. A second phase-encode blip steps kz, those planes become a volume, and a 3D FFT puts each shape on its own partition. Δz = FOV_z / Nz is the Fourier pixel along z. Slice thickness, a slice gap, and aliasing along z are left to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -19,6 +19,7 @@ python scripts/run_chemical_shift_displacement_demo.py --seed 42
 python scripts/run_slice_selection_demo.py --seed 42
 python scripts/run_phase_encoding_demo.py --seed 42
 python scripts/run_2d_reconstruction_demo.py --seed 42
+python scripts/run_3d_encoding_demo.py --seed 42
 python scripts/run_gradient_echo_te_demo.py --seed 42
 python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 ```
@@ -34,6 +35,8 @@ Figures and `slice_selection.json` are written to `docs/demo_outputs/slice_selec
 Figures and `phase_encoding.json` are written to `docs/demo_outputs/phase_encoding/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `reconstruction_2d.json` are written to `docs/demo_outputs/reconstruction_2d/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `encoding_3d.json` are written to `docs/demo_outputs/encoding_3d/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `gradient_echo_te.json` are written to `docs/demo_outputs/gradient_echo_te/`. The copies in that directory are the seed-42 outputs of that command.
 
@@ -145,6 +148,25 @@ Zero-filling the 32×32 samples onto a 64×64 grid makes the displayed pixel 2.5
 - F3 `reconstruction_2d_zerofill.png` — acquired 32×32, the same samples zero-filled to 64×64, and an acquired 64×64. FWHM 6.036 mm and 3.017 mm
 
 The phantom, the null, and the zero-fill check are in [docs/reconstruction-2d.md](docs/reconstruction-2d.md).
+
+## Three-dimensional encoding
+
+Same field, the same readout, and the same disk, ellipse, and bar. Each shape keeps its x and y. Every isochromat of a shape sits at one z: the disk at −4 cm, the ellipse at 0, the bar at +4 cm. The shape has no thickness. A ky loop with no Gz blip is the plane from the two-dimensional chain. Its 2D FFT shows all three shapes. z is not resolved.
+
+Gy and Gz play in one block before the prephaser. The shared blip is 280 µs, so the readout stays where it is in the 2D sequence. |Gx| = 7.3398 mT/m. The first Gy step is 16.2524 mT/m. The first Gz step is 2.4466 mT/m, a 140 µs blip stretched to 280 µs. Δky = Δkz = −6.25 1/m. Nz = 8, so the outer |kz| is 21.875 1/m and Δz = FOV_z / Nz = 2.0 cm. That is the Fourier pixel along z. 256 excitations fill the volume. The image is `fftshift(fftn)`, with no apodization and no zero-filling. Displayed partitions are divided by Nz.
+
+The volume model error is 1.66×10⁻⁶. The peak of the 3D FFT is 8.000003 times the peak of one plane's 2D FFT. The disk, ellipse, and bar land on z = −4, 0, and +4 cm, with 0.999956, 0.997890, and 0.999897 of their window energy on that partition. Phase versus kz at x = y = 0 follows −2π kz z to 1.87×10⁻⁵ rad, and it does not change with ky.
+
+Δz is not a slice thickness. There is no slice gap: an empty partition is a z with no water. Aliasing along z is not measured. Those questions belong to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」.
+
+三维编码：两个相位编码方向上的体积
+
+- F1 `encoding_3d_sequence.png` — one excitation, and the line, the plane, and the volume
+- F2 `encoding_3d_kspace.png` — the kz = 0 plane and the eight measured kx–ky planes
+- F3 `encoding_3d_slices.png` — the unresolved plane, the partition peaks, and the eight partitions
+- F4 `encoding_3d_plane_is_not_a_slice.png` — two kz planes still show every shape; the 3D FFT separates z
+
+The phantom, the blips, and the limits are in [docs/encoding-3d.md](docs/encoding-3d.md).
 
 ## Gradient echo and echo time
 

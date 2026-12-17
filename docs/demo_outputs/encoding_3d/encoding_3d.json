@@ -1,0 +1,320 @@
+{
+  "method": "phase_encode_volume_mrzero_fft3",
+  "scope": "Cartesian 3D encoding of the disk, ellipse, and bar. Each shape keeps its x and y and sits at one z. A ky loop with no Gz blip fills one kx\u2013ky plane; its 2D FFT does not resolve z. A second phase-encode blip steps kz, the planes form a volume, and a 3D FFT separates the shapes. ADC means sampled signal points, not a diffusion coefficient. No slice-select gradient, no 180\u00b0, and no chemical shift.",
+  "claim": "The k-space figures are MRzero isochromat_sim ADC samples. The kz = 0 image is fftshift(fft2) of the ky loop with no Gz blip. The partitions are fftshift(fftn) of the kx\u2013ky\u2013kz volume, with no apodization and no zero-filling. ky and kz are the blip areas. The phase of one water isochromat at x = y = 0 is -2\u03c0 kz z. The discrete-isochromat sum along the played trajectory is a check and is not drawn.",
+  "title_zh": "\u4e09\u7ef4\u7f16\u7801\uff1a\u4e24\u4e2a\u76f8\u4f4d\u7f16\u7801\u65b9\u5411\u4e0a\u7684\u4f53\u79ef",
+  "seed": 42,
+  "packages": {
+    "MRzeroCore": "1.6.1",
+    "pypulseq": "1.5.0.post2",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu"
+  },
+  "parameters_note": "Centers, sizes, PD, and the three z values are prescribed teaching values. Each isochromat carries its region's PD. The in-plane lattice is 2.5 mm, the same lattice as the phase-encoding phantom. Every isochromat of a shape shares that shape's z.",
+  "sign_convention": "MRzero applies exp(-i 2\u03c0 (kx x + ky y + kz z)) with k = \u222b (\u03b3/2\u03c0) G dt. ky and kz are the blip areas after that excitation. The readout plateau is Gx = -|Gx|, the same rule as the phase-encoding demo. Ordinates are (N/2 - 1/2 - n) / FOV, first sample most positive, \u0394k = -1/FOV. The 3D FFT is fftshift(fftn) of the ADC array in acquisition order (kz, ky, kx). fftfreq is not reversed. Water's chemical shift is 0 Hz, so every isochromat's MRzero B0 is 0.",
+  "fov_formula": "FOV_x = BW / ((\u03b3/2\u03c0) |Gx|), BW = 1/dwell. FOV_y = 1/|\u0394ky| and FOV_z = 1/|\u0394kz|. \u0394x = FOV_x / Nx, \u0394y = FOV_y / Ny, \u0394z = FOV_z / Nz. \u0394z is the Fourier pixel along z. It is not a slice-select thickness.",
+  "not_this_article": "\u0394z = FOV_z / Nz is the Fourier pixel of this acquisition. The shapes have no thickness. No slice-select gradient is played, so \u0394z is not a slice thickness. The partitions are adjacent samples of one 3D Fourier transform. There is no slice gap: an empty image is a z where the phantom has no water. Every shape lies inside FOV_z. Aliasing along z is not measured, and this is not a stack of slice-selective 2D slices. Resolution and aliasing along the third direction, and the comparison with multislice 2D, belong to the following article \u300c\u7b2c\u4e09\u65b9\u5411\u4e0a\u7684\u5206\u8fa8\u548c\u6df7\u53e0\uff1a\u591a\u5c42\u4e8c\u7ef4\u4e0e\u4e09\u7ef4\u5bb9\u79ef\u300d.",
+  "phantom": {
+    "sample_spacing_m": 0.0025,
+    "sample_rule": "The in-plane lattice is the phase-encoding lattice. Every isochromat of a shape is given that shape's z. The shape has no thickness along z.",
+    "regions": [
+      {
+        "name": "disk",
+        "kind": "disk",
+        "x_m": -0.05,
+        "y_m": -0.02,
+        "z_m": -0.04,
+        "x_cm": -5.0,
+        "y_cm": -2.0,
+        "z_cm": -4.0,
+        "PD": 1.0,
+        "T2_s": 0.15,
+        "n_isochromats": 81,
+        "radius_m": 0.0125,
+        "semi_x_m": 0.0,
+        "semi_y_m": 0.0,
+        "width_m": 0.0,
+        "height_m": 0.0
+      },
+      {
+        "name": "ellipse",
+        "kind": "ellipse",
+        "x_m": 0.04,
+        "y_m": 0.015,
+        "z_m": 0.0,
+        "x_cm": 4.0,
+        "y_cm": 1.5,
+        "z_cm": 0.0,
+        "PD": 0.55,
+        "T2_s": 0.15,
+        "n_isochromats": 103,
+        "radius_m": 0.0,
+        "semi_x_m": 0.012,
+        "semi_y_m": 0.0175,
+        "width_m": 0.0,
+        "height_m": 0.0
+      },
+      {
+        "name": "bar",
+        "kind": "rectangle",
+        "x_m": 0.005,
+        "y_m": 0.06,
+        "z_m": 0.04,
+        "x_cm": 0.5,
+        "y_cm": 6.0,
+        "z_cm": 4.0,
+        "PD": 0.8,
+        "T2_s": 0.15,
+        "n_isochromats": 119,
+        "radius_m": 0.0,
+        "semi_x_m": 0.0,
+        "semi_y_m": 0.0,
+        "width_m": 0.04,
+        "height_m": 0.015
+      }
+    ]
+  },
+  "simulation": {
+    "engine": "MRzeroCore.isochromat_sim",
+    "builder_volume": "fid_to_image.sequences.phase_encode_volume",
+    "builder_plane": "fid_to_image.sequences.phase_encode_cartesian",
+    "B0_tesla": 3.0,
+    "gamma_bar_1H_Hz_per_T": 42576000.0,
+    "f0_Hz": 127728000.0,
+    "water_ppm": 4.7,
+    "mrzero_B0_Hz": 0.0,
+    "spin_count": 1,
+    "T2dash_s": 1000000.0,
+    "nyquist_per_m": 1000000000.0,
+    "perfect_spoiling": false,
+    "noise": "none",
+    "samples_onres": 1,
+    "exact_trajectories": true,
+    "backend": "pulseq_rs",
+    "readout_sign": -1.0,
+    "recovery_s": 15.0,
+    "chemical_shift": "All regions are water at 4.70 ppm = 0 Hz.",
+    "slice_select": false
+  },
+  "gradient": {
+    "readout_formula": "FOV_x = BW / ((gamma/2pi) |Gx|), BW = 1/dwell",
+    "ky_formula": "ky = (Ny/2 - 1/2 - n) / FOV_y",
+    "kz_formula": "kz = (Nz/2 - 1/2 - p) / FOV_z",
+    "pixel_formula": "delta_z = FOV_z / Nz",
+    "g_abs_T_per_m": 0.007339815858699736,
+    "g_abs_mT_per_m": 7.339815858699736,
+    "pixel_bandwidth_hz": 1562.4999999999998,
+    "delta_x_m": 0.005,
+    "delta_y_m": 0.005,
+    "delta_z_m": 0.02,
+    "delta_ky_per_m": -6.25,
+    "delta_kz_per_m": -6.25,
+    "ky_first_per_m": 96.875,
+    "ky_last_per_m": -96.875,
+    "kz_per_m": [
+      21.875,
+      15.625,
+      9.375,
+      3.125,
+      -3.125,
+      -9.375,
+      -15.625,
+      -21.875
+    ],
+    "kz_first_per_m": 21.875,
+    "kz_last_per_m": -21.875,
+    "gy_first_mT_per_m": 16.252449401406558,
+    "gz_first_mT_per_m": 2.4466052862332455,
+    "gz_first_area_per_m": 21.875,
+    "gy_first_rise_s": 0.00014000000000000001,
+    "gy_first_flat_s": 0.0,
+    "gy_first_fall_s": 0.00014000000000000001,
+    "gz_first_rise_s": 7.000000000000001e-05,
+    "gz_first_flat_s": 0.00014,
+    "gz_first_fall_s": 7.000000000000001e-05,
+    "blip_duration_s": 0.00028000000000000003,
+    "gy_duration_natural_s": 0.00028000000000000003,
+    "gz_duration_natural_s": 0.00014000000000000001,
+    "kx_mid_adc_per_m": -3.552713678800501e-14,
+    "ky_area_max_abs_error_per_m": 7.200241088867188e-05,
+    "kz_area_max_abs_error_per_m": 7.033348162011066e-05,
+    "n_excitations": 256,
+    "loop_order": "kz outer, ky inner, kx readout",
+    "plane_block_durations_s": [
+      0.00030000000000000003,
+      0.00028000000000000003,
+      0.00041,
+      0.0007600000000000002,
+      15.0
+    ],
+    "volume_block_durations_s": [
+      0.00030000000000000003,
+      0.00028000000000000003,
+      0.00041,
+      0.0007600000000000002,
+      15.0
+    ],
+    "readout_does_not_move": true
+  },
+  "fft": {
+    "apodization": "none",
+    "zero_filling": "none",
+    "plane": "fftshift(fft2) of the kz = 0 acquisition",
+    "volume": "fftshift(fftn) of the (kz, ky, kx) ADC array",
+    "display_scale": "partition magnitude is divided by Nz so a shape matches the kz = 0 image",
+    "signal_shape": [
+      8,
+      32,
+      32
+    ],
+    "image_shape": [
+      8,
+      32,
+      32
+    ],
+    "z_m": [
+      -0.08,
+      -0.06,
+      -0.04,
+      -0.02,
+      0.0,
+      0.02,
+      0.04,
+      0.06
+    ],
+    "dft_scale": {
+      "n_partition": 8,
+      "peak_3d": 38962.5859375,
+      "peak_plane": 4870.32177734375,
+      "peak_ratio": 8.00000286102295,
+      "ratio_minus_nz": 2.86102294921875e-06
+    },
+    "within_volume_plane_magnitudes": {
+      "n_planes": 8,
+      "max_rel_magnitude_difference": 0.006225563120096922,
+      "worst_plane_index": 1,
+      "worst_x_m": 0.02,
+      "worst_y_m": 0.025,
+      "outer_planes_max_rel_difference": 7.97524189692922e-05,
+      "max_rel_inside_shape": {
+        "disk": 2.4838538593030535e-05,
+        "ellipse": 0.0009165951632894576,
+        "bar": 0.0003241512749809772
+      },
+      "peak_abs_fft2": 4870.3388671875
+    },
+    "kz0_vs_one_volume_plane": {
+      "max_rel_difference": 0.0033182394351973137,
+      "plane_max_rel_error": 1.297325390041596e-06,
+      "volume_max_rel_error": 1.6600361557151382e-06
+    }
+  },
+  "plane_regions": [
+    {
+      "name": "disk",
+      "z_m": -0.04,
+      "x_reconstructed_m": -0.04999993160740071,
+      "y_reconstructed_m": -0.02000005367827239
+    },
+    {
+      "name": "ellipse",
+      "z_m": 0.0,
+      "x_reconstructed_m": 0.039991849239778374,
+      "y_reconstructed_m": 0.01501166622965616
+    },
+    {
+      "name": "bar",
+      "z_m": 0.04,
+      "x_reconstructed_m": 0.00499986996463831,
+      "y_reconstructed_m": 0.06000009509616773
+    }
+  ],
+  "volume_regions": [
+    {
+      "name": "disk",
+      "kind": "disk",
+      "x_m": -0.05,
+      "y_m": -0.02,
+      "z_m": -0.04,
+      "x_cm": -5.0,
+      "y_cm": -2.0,
+      "z_cm": -4.0,
+      "PD": 1.0,
+      "n_isochromats": 81,
+      "partition_index": 2,
+      "partition_z_m": -0.04,
+      "x_reconstructed_m": -0.05000000317857776,
+      "y_reconstructed_m": -0.02000000396926293,
+      "energy_fraction_on_partition": 0.999956489579853,
+      "other_window_mean_over_own": 2.4525416127032327e-05
+    },
+    {
+      "name": "ellipse",
+      "kind": "ellipse",
+      "x_m": 0.04,
+      "y_m": 0.015,
+      "z_m": 0.0,
+      "x_cm": 4.0,
+      "y_cm": 1.5,
+      "z_cm": 0.0,
+      "PD": 0.55,
+      "n_isochromats": 103,
+      "partition_index": 4,
+      "partition_z_m": 0.0,
+      "x_reconstructed_m": 0.04000000103501733,
+      "y_reconstructed_m": 0.015000009478894575,
+      "energy_fraction_on_partition": 0.9978896953232023,
+      "other_window_mean_over_own": 0.0001890110992532898
+    },
+    {
+      "name": "bar",
+      "kind": "rectangle",
+      "x_m": 0.005,
+      "y_m": 0.06,
+      "z_m": 0.04,
+      "x_cm": 0.5,
+      "y_cm": 6.0,
+      "z_cm": 4.0,
+      "PD": 0.8,
+      "n_isochromats": 119,
+      "partition_index": 6,
+      "partition_z_m": 0.04,
+      "x_reconstructed_m": 0.005000001041139564,
+      "y_reconstructed_m": 0.060000044697333485,
+      "energy_fraction_on_partition": 0.9998973913785826,
+      "other_window_mean_over_own": 0.0008990409166710382
+    }
+  ],
+  "phase_probes": [
+    {
+      "name": "probe_z-4",
+      "z_m": -0.04,
+      "kx_sample_per_m": 3.125,
+      "max_abs_phase_error_rad": 1.869400276468604e-05,
+      "ky_phase_span_rad": 7.748603820800747e-07,
+      "slope_rad_m": 0.25132788728437283,
+      "expected_slope_rad_m": 0.25132741228718347,
+      "max_rel_model_error": 1.3530683979146063e-06
+    },
+    {
+      "name": "probe_z+4",
+      "z_m": 0.04,
+      "kx_sample_per_m": 3.125,
+      "max_abs_phase_error_rad": 1.869400276468604e-05,
+      "ky_phase_span_rad": 7.748603820800815e-07,
+      "slope_rad_m": -0.2513278864080427,
+      "expected_slope_rad_m": -0.25132741228718347,
+      "max_rel_model_error": 1.3266892311673785e-06
+    }
+  ],
+  "errors": {
+    "volume_max_rel_model_error": 1.6600361557151382e-06,
+    "plane_max_rel_model_error": 1.297325390041596e-06
+  },
+  "figures": [
+    "encoding_3d_sequence.png",
+    "encoding_3d_kspace.png",
+    "encoding_3d_slices.png",
+    "encoding_3d_plane_is_not_a_slice.png"
+  ]
+}
