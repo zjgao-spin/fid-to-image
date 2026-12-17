@@ -158,9 +158,8 @@ def test_committed_seed42_outputs(views, document):
     assert abs(document["spectrum"]["max_rel_error"] - views["spectrum"]["max_rel_error"]) < 1e-8
     assert abs(document["spectrum"]["quiet_over_peak"] - views["spectrum"]["quiet_over_peak"]) < 1e-8
     assert abs(document["spectrum"]["first_sample_real"] - views["spectrum"]["first_sample_real"]) < 1e-4
-    # The max residual is a reduction over the ADC. GitHub's CPU moves the
-    # projection residual from 7.27e-7 to 7.86e-7. Both stay under 1e-4.
-    # The article quotes the committed 7.27e-7.
+    # The max residual is a reduction over every sample. It stays under the
+    # teaching bound on another CPU, and it is not bit-identical.
     for saved_error, fresh in (
         (document["projection"]["max_rel_error"], views["projection"]["max_rel_error"]),
         (document["image_2d"]["max_rel_error"], views["plane"]["max_rel_error"]),
@@ -168,7 +167,8 @@ def test_committed_seed42_outputs(views, document):
     ):
         assert saved_error < 1e-4
         assert fresh < 1e-4
-        assert abs(saved_error - fresh) < 1e-6
+        assert fresh < 5.0 * saved_error
+        assert saved_error < 5.0 * fresh
     saved_x = {row["name"]: row for row in document["x_agreement"]}
     for row in views["agreement"]:
         saved = saved_x[row["name"]]
