@@ -26,6 +26,16 @@ python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 python scripts/run_same_spins_demo.py --seed 42
 ```
 
+One entry lists these demos and runs them. `list` prints each demo, its command, its output directory, and its teaching topic. `run` calls that demo's existing simulation with seed 42. An unknown name exits with status 2 and prints the known names. `--out` writes a check copy. Without `--out`, `run` writes the directories below.
+
+```bash
+python scripts/run_teaching_demos.py list
+python scripts/run_teaching_demos.py run fid_spectrum --seed 42
+python scripts/run_teaching_demos.py run --all --seed 42
+```
+
+The notes are in [docs/teaching-demos.md](docs/teaching-demos.md). The agent skill is [.cursor/skills/teaching-demos/SKILL.md](.cursor/skills/teaching-demos/SKILL.md).
+
 Figures and `fid_spectrum.json` are written to `docs/demo_outputs/fid_spectrum/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `frequency_encoding.json` are written to `docs/demo_outputs/frequency_encoding/`. The copies in that directory are the seed-42 outputs of that command.
