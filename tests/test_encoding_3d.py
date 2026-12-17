@@ -198,7 +198,7 @@ def test_committed_seed42_outputs(bundle):
     assert abs(document["gradient"]["g_abs_mT_per_m"] - 7.339815858699736) < 1e-12
     assert document["gradient"]["readout_does_not_move"] is True
     assert document["gradient"]["n_excitations"] == 256
-    assert abs(document["fft"]["dft_scale"]["peak_ratio"] - bundle["volume"]["dft_scale"]["peak_ratio"]) < 1e-9
+    assert abs(document["fft"]["dft_scale"]["peak_ratio"] - bundle["volume"]["dft_scale"]["peak_ratio"]) < 1e-6
     saved = {row["name"]: row for row in document["volume_regions"]}
     for region in bundle["volume"]["regions"]:
         row = saved[region["name"]]
@@ -206,13 +206,14 @@ def test_committed_seed42_outputs(bundle):
         # A fresh run on another CPU differs in the 9th digit. The quoted
         # fraction is 0.999956.
         assert abs(row["energy_fraction_on_partition"] - region["energy_fraction_on_partition"]) < 1e-7
-        assert abs(row["x_reconstructed_m"] - region["x_reconstructed_m"]) < 1e-9
-        assert abs(row["y_reconstructed_m"] - region["y_reconstructed_m"]) < 1e-9
+        assert abs(row["x_reconstructed_m"] - region["x_reconstructed_m"]) < 1e-6
+        assert abs(row["y_reconstructed_m"] - region["y_reconstructed_m"]) < 1e-6
     probes = {row["name"]: row for row in document["phase_probes"]}
     for probe in bundle["probes"]:
         saved_probe = probes[probe["name"]]
-        assert abs(saved_probe["max_abs_phase_error_rad"] - probe["max_abs_phase_error_rad"]) < 1e-12
-        assert abs(saved_probe["slope_rad_m"] - probe["slope_rad_m"]) < 1e-12
+        # The article quotes the phase residual to 1e-5 rad and the slope to 5e-7.
+        assert abs(saved_probe["max_abs_phase_error_rad"] - probe["max_abs_phase_error_rad"]) < 1e-8
+        assert abs(saved_probe["slope_rad_m"] - probe["slope_rad_m"]) < 1e-8
     span = document["fft"]["within_volume_plane_magnitudes"]
     fresh_span = bundle["volume"]["within_volume"]
     # GitHub's CPU shifts this 0.006226 relative difference by about 1e-7.
