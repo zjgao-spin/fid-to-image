@@ -15,7 +15,7 @@ Without `--out`, a run writes that demo's directory under `docs/demo_outputs/`. 
 
 The agent skill for installing, listing, rerunning, and checking these simulations is [../.cursor/skills/teaching-demos/SKILL.md](../.cursor/skills/teaching-demos/SKILL.md). The catalog is [../.cursor/skills/teaching-demos/references/demos.md](../.cursor/skills/teaching-demos/references/demos.md).
 
-The listing is in publication order. `article` is the published title, and `url` is the column page.
+The listing is in publication order. `article` is the published title, and `url` is the column page. A demo whose article is not yet published keeps the working title and an empty `url`.
 
 ## Listing
 
@@ -129,4 +129,14 @@ same_spins
   article: 同一组自旋：从频谱、投影到图像
   url: https://zhuanlan.zhihu.com/p/2116961187325859253
   docs: docs/same-spins.md
+
+bloch_equation
+  topic: RF flip, T1 recovery, T2 decay, and the FID of one water isochromat.
+  command: python scripts/run_bloch_equation_demo.py --seed 42
+  output: docs/demo_outputs/bloch_equation
+  json: bloch_equation.json
+  seed: 42
+  article: Bloch 方程：射频翻转、弛豫和自由感应衰减
+  url:
+  docs: docs/bloch-equation.md
 ```

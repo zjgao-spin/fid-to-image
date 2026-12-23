@@ -43,7 +43,7 @@ def _demo_scripts() -> set[str]:
 def test_catalog_covers_every_demo_script():
     demos = list_demos()
     names = [demo.name for demo in demos]
-    assert len(names) == len(set(names)) == 11
+    assert len(names) == len(set(names)) == 12
     assert {demo.script for demo in demos} == _demo_scripts()
     for demo in demos:
         assert (ROOT / demo.script).is_file()
@@ -56,6 +56,8 @@ def test_catalog_covers_every_demo_script():
         assert demo.command == f"python {demo.script} --seed {demo.seed}"
         assert demo.topic
         assert demo.article_title
+        if demo.article_url:
+            assert demo.article_url.startswith("https://zhuanlan.zhihu.com/")
         assert demo.heading
         saved = json.loads((output / demo.json_name).read_text())
         assert saved["seed"] == demo.seed
@@ -130,7 +132,13 @@ def test_headings_match_the_docs_pages():
 
 def test_catalog_uses_published_titles_urls_and_order():
     demos = list_demos()
-    assert [(demo.name, demo.article_title, demo.article_url) for demo in demos] == list(PUBLISHED)
+    published = [demo for demo in demos if demo.article_url]
+    assert [(demo.name, demo.article_title, demo.article_url) for demo in published] == list(PUBLISHED)
+    bloch = get_demo("bloch_equation")
+    assert demos[-1] is bloch
+    assert bloch.article_title == "Bloch 方程：射频翻转、弛豫和自由感应衰减"
+    assert bloch.article_url == ""
+    assert bloch.heading == "Bloch equation"
     encoding = get_demo("encoding_3d")
     assert encoding.topic == "kz phase encoding: a volume of kx–ky planes and a 3D FFT"
     assert not encoding.topic.startswith("This article")
@@ -198,10 +206,11 @@ def test_skill_is_about_running_and_checking():
         assert phrase in skill
     for demo in list_demos():
         assert demo.article_title in skill
-        assert demo.article_url in skill
         assert demo.article_title in reference
-        assert demo.article_url in reference
         assert demo.command in reference
+        if demo.article_url:
+            assert demo.article_url in skill
+            assert demo.article_url in reference
     assert "pull request" not in (skill + reference).lower()
 
 

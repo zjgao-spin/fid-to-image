@@ -112,4 +112,14 @@ same_spins
   article: 同一组自旋：从频谱、投影到图像
   url: https://zhuanlan.zhihu.com/p/2116961187325859253
   docs: docs/same-spins.md
+
+bloch_equation
+  topic: RF flip, T1 recovery, T2 decay, and the FID of one water isochromat.
+  command: python scripts/run_bloch_equation_demo.py --seed 42
+  output: docs/demo_outputs/bloch_equation
+  json: bloch_equation.json
+  seed: 42
+  article: Bloch 方程：射频翻转、弛豫和自由感应衰减
+  url:
+  docs: docs/bloch-equation.md
 ```
