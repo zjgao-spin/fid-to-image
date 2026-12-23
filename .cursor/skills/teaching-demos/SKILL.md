@@ -90,3 +90,4 @@ Figures and one JSON file per demo are under `docs/demo_outputs/<demo>/`. The li
 9. `encoding_3d` — 三维编码：两个相位编码方向上的体积 — https://zhuanlan.zhihu.com/p/2116927519932823048
 10. `third_direction` — 第三方向上的分辨和混叠：多层二维与三维容积 — https://zhuanlan.zhihu.com/p/2116942881520992878
 11. `same_spins` — 同一组自旋：从频谱、投影到图像 — https://zhuanlan.zhihu.com/p/2116961187325859253
+12. `bloch_equation` — Bloch 方程：射频翻转、弛豫和自由感应衰减

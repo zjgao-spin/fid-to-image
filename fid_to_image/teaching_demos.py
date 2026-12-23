@@ -226,6 +226,17 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "docs/demo_outputs/same_spins",
         "fid_to_image.same_spins",
     ),
+    _demo(
+        "bloch_equation",
+        "RF flip, T1 recovery, T2 decay, and the FID of one water isochromat.",
+        "Bloch 方程：射频翻转、弛豫和自由感应衰减",
+        "",
+        "Bloch equation",
+        "docs/bloch-equation.md",
+        "scripts/run_bloch_equation_demo.py",
+        "docs/demo_outputs/bloch_equation",
+        "fid_to_image.bloch_equation",
+    ),
 )
 
 
@@ -271,7 +282,7 @@ def format_listing(demos: tuple[TeachingDemo, ...] | None = None) -> str:
                     f"  json: {demo.json_name}",
                     f"  seed: {demo.seed}",
                     f"  article: {demo.article_title}",
-                    f"  url: {demo.article_url}",
+                    f"  url: {demo.article_url}" if demo.article_url else "  url:",
                     f"  docs: {demo.docs_page}",
                 )
             )
