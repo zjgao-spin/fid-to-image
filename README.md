@@ -1,6 +1,6 @@
 # fid-to-image
 
-Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The three-dimensional encoding demo keeps that disk, ellipse, and bar and gives each shape one z. The ky loop is still one plane. A second phase-encode blip steps kz, those planes become a volume, and a 3D FFT puts each shape on its own partition. Δz = FOV_z / Nz is the Fourier pixel along z. Slice thickness, a slice gap, and aliasing along z are left to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」. That comparison gives the same disk, ellipse, and bar a 5.0 mm extent along z. Three sinc slices have a nominal thickness of 10.0 mm and a gap of 10.0 mm. A non-selective volume with FOV_z = 80 mm and Nz = 8 has a Fourier pixel of 10.0 mm as well. Those two 10.0 mm lengths are not the same quantity. The bar sits in the gap and on the +10 mm partition. A disk at z = −50 mm wraps to +30 mm in the volume. The multislice images do not wrap it. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them. The same-spins demo keeps the disk, the ellipse, and the bar at the z values from the 3D encoding demo and acquires that one list four ways: a spectrum with no gradient, a 1D projection, a 2D image, and 3D partitions. The Bloch-equation demo returns to one water isochromat and draws the steps those earlier samples already used: a hard pulse tips the magnetization, T1 returns Mz toward equilibrium, T2 decays the transverse magnetization, and the ADC of that transverse magnetization is the FID.
+Teaching simulations that start from a free-induction decay and move toward an image. The FID demo is the frequencies in an FID: sampling, aliasing, chemical shift, acquisition delay, a spin echo, and flip angle, without spatial encoding. The frequency-encoding demo adds a readout gradient and reconstructs a 1D projection of water rods: frequency becomes position, with field of view, pixel bandwidth, and spatial aliasing. The chemical-shift demo puts water and lipid at the same position on that readout. Lipid is shifted along the frequency-encode axis, and the shift in pixels follows the pixel bandwidth. The slice-selection demo plays a truncated sinc with a slice-select gradient on a line of water isochromats along z. The excited |Mxy|(z) has rounded edges, passband ripple, and sidelobes, and the thickness follows BW_rf / ((γ/2π)|Gz|). The phase-encoding demo steps a gradient before that readout and repeats the readout. Each step writes one line of Cartesian k-space of a small water phantom (a disk, an ellipse, and a bar). The phase-encode field of view is 1/|Δky|, and a shape outside it wraps along y. The two-dimensional reconstruction demo takes that filled plane and reconstructs it with a 2D FFT. At one field of view the pixel is FOV/N. Zero-filling changes the displayed pixel size and leaves the point-spread null where it was. The three-dimensional encoding demo keeps that disk, ellipse, and bar and gives each shape one z. The ky loop is still one plane. A second phase-encode blip steps kz, those planes become a volume, and a 3D FFT puts each shape on its own partition. Δz = FOV_z / Nz is the Fourier pixel along z. Slice thickness, a slice gap, and aliasing along z are left to the following article 「第三方向上的分辨和混叠：多层二维与三维容积」. That comparison gives the same disk, ellipse, and bar a 5.0 mm extent along z. Three sinc slices have a nominal thickness of 10.0 mm and a gap of 10.0 mm. A non-selective volume with FOV_z = 80 mm and Nz = 8 has a Fourier pixel of 10.0 mm as well. Those two 10.0 mm lengths are not the same quantity. The bar sits in the gap and on the +10 mm partition. A disk at z = −50 mm wraps to +30 mm in the volume. The multislice images do not wrap it. The gradient-echo demo places the readout prephaser so that kx = 0, and the on-resonance signal peak, fall at a designed echo time inside the ADC rather than at the first sample. The same ADC start with no prephaser does not form an echo. Teaching T2 values of 40 ms, 80 ms, and 200 ms change the relative contrast from TE = 20 ms to 80 ms. A 180° pulse at TE/2 forms a spin echo at the same TE; with every isochromat on resonance the magnitudes match and the echo changes sign. The brain k-space demo uses one axial slice of an educational digital phantom and ties truncation, a one-axis cut, a smaller field of view, skipped and irregular phase-encode lines, partial Fourier, a Hamming window, periodic motion, one corrupted sample, and a zipper to the Cartesian samples that produce them. The same-spins demo keeps the disk, the ellipse, and the bar at the z values from the 3D encoding demo and acquires that one list four ways: a spectrum with no gradient, a 1D projection, a 2D image, and 3D partitions. The Bloch-equation demo returns to one water isochromat and draws the steps those earlier samples already used: a hard pulse tips the magnetization, T1 returns Mz toward equilibrium, T2 decays the transverse magnetization, and the ADC of that transverse magnetization is the FID. The EPG demo adds dephasing. A matrix of F+, F−, and Z states follows RF mixing, a spoiler shift, and relaxation. A 90°–90°–90° train forms a spin echo and a stimulated echo. During the mixing time the stored Z1 decays with T1, while leftover transverse F1 decays with T2. A CPMG train with 180° refocusing follows exp(−t/T2). The same train with 120° or 90° refocusing keeps stimulated-echo pathways, so the later echoes stay above that T2 curve.
 
 In the FID demo, the sampled signal is a pypulseq pulse-acquire sequence simulated with MRzero-Core `isochromat_sim`, one isochromat per singlet. Spectra are NumPy FFTs of those ADC samples. Here ADC means the sampled signal points, not an apparent diffusion coefficient. Analytical singlets are a numerical check and are not drawn.
 
@@ -25,6 +25,7 @@ python scripts/run_gradient_echo_te_demo.py --seed 42
 python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 python scripts/run_same_spins_demo.py --seed 42
 python scripts/run_bloch_equation_demo.py --seed 42
+python scripts/run_epg_demo.py --seed 42
 ```
 
 One entry lists these demos and runs them. `list` prints each demo, its command, its output directory, and its teaching topic. `run` calls that demo's existing simulation with seed 42. An unknown name exits with status 2 and prints the known names. `--out` writes a check copy. Without `--out`, `run` writes the directories below.
@@ -60,6 +61,8 @@ Figures and `brain_kspace_artifacts.json` are written to `docs/demo_outputs/brai
 Figures and `same_spins.json` are written to `docs/demo_outputs/same_spins/`. The copies in that directory are the seed-42 outputs of that command.
 
 Figures and `bloch_equation.json` are written to `docs/demo_outputs/bloch_equation/`. The copies in that directory are the seed-42 outputs of that command.
+
+Figures and `epg_echo_train.json` are written to `docs/demo_outputs/epg_echo_train/`. The copies in that directory are the seed-42 outputs of that command.
 
 ```bash
 pip install pytest
@@ -287,12 +290,30 @@ Bloch 方程：射频翻转、弛豫和自由感应衰减
 
 The teaching values, the committed numbers, and the limits are in [docs/bloch-equation.md](docs/bloch-equation.md).
 
+## Extended phase graphs: stimulated echoes and CPMG trains
+
+Same field. Teaching T1 = 1.0 s and T2 = 150 ms, not measured tissue values. PD = 1. Starts from equilibrium. Seed 42. The EPG uses the Weigel 2015 F+, F−, Z convention. The Bloch check uses 64 water isochromats on 16 cm. Each interval plays one spoiler cycle.
+
+A 90°–90°–90° train with τ = 20 ms and TM = 200 ms forms a spin echo of 0.382964 and a stimulated echo of 0.263070. The Bloch ensemble matches those amplitudes with max_abs_diff 1.257×10⁻⁵ and 9.081×10⁻⁶. During TM, |Z1| follows T1 and |F+_1| follows T2.
+
+A CPMG train of 16 echoes, ESP = 20 ms, with 180° refocusing matches exp(−t/T2) to 2.776×10⁻¹⁶. The first echo is 0.875173 and the last is 0.118442. With 120° or 90° refocusing the early echoes oscillate, and the last echoes are 0.133789 and 0.140177. This demo does not use a B1+ map, a slice profile, or diffusion.
+
+扩展相位图：受激回波、回波链和纵向存储
+
+- F1 `epg_diagram_states.png` — RF mixing, the gradient shift, and the stored pathway
+- F2 `epg_stimulated_echo.png` — T1 storage, T2 decay, and the two echoes
+- F3 `epg_cpmg_echo_train.png` — 180°, 120°, and 90° trains against exp(−t/T2)
+- F4 `epg_state_heatmap.png` — |F+_k| and |Z_k| of the 120° train
+
+The ensemble, the committed numbers, and the limits are in [docs/epg-echo-train.md](docs/epg-echo-train.md).
+
 ## References
 
 - Pulseq: Layton et al., Magnetic Resonance in Medicine, 2017. https://doi.org/10.1002/mrm.26235
 - PyPulseq: Ravi et al., Journal of Open Source Software, 2019. https://doi.org/10.21105/joss.01725
 - MRzero: Loktyushin et al., Magnetic Resonance in Medicine, 2021. https://doi.org/10.1002/mrm.28727
 - BrainWeb phantom: Collins et al., IEEE Transactions on Medical Imaging, 1998. https://doi.org/10.1109/42.712135
+- Extended phase graphs: Weigel, Journal of Magnetic Resonance Imaging, 2015. https://doi.org/10.1002/jmri.24619
 
 ## License
 

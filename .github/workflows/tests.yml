@@ -76,3 +76,6 @@ jobs:
 
       - name: Run the Bloch-equation demo
         run: python scripts/run_bloch_equation_demo.py --seed 42 --out /tmp/bloch_equation_ci
+
+      - name: Run the EPG echo-train demo
+        run: python scripts/run_epg_demo.py --seed 42 --out /tmp/epg_echo_train_ci
