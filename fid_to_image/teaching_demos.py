@@ -237,6 +237,17 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "docs/demo_outputs/bloch_equation",
         "fid_to_image.bloch_equation",
     ),
+    _demo(
+        "epg_echo_train",
+        "EPG states, a stimulated echo stored in Z, and CPMG trains at 180°, 120°, and 90°.",
+        "扩展相位图：受激回波、回波链和纵向存储",
+        "",
+        "Extended phase graphs",
+        "docs/epg-echo-train.md",
+        "scripts/run_epg_demo.py",
+        "docs/demo_outputs/epg_echo_train",
+        "fid_to_image.epg_echo_train",
+    ),
 )
 
 

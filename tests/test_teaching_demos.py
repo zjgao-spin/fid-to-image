@@ -43,7 +43,7 @@ def _demo_scripts() -> set[str]:
 def test_catalog_covers_every_demo_script():
     demos = list_demos()
     names = [demo.name for demo in demos]
-    assert len(names) == len(set(names)) == 12
+    assert len(names) == len(set(names)) == 13
     assert {demo.script for demo in demos} == _demo_scripts()
     for demo in demos:
         assert (ROOT / demo.script).is_file()
@@ -135,10 +135,14 @@ def test_catalog_uses_published_titles_urls_and_order():
     published = [demo for demo in demos if demo.article_url]
     assert [(demo.name, demo.article_title, demo.article_url) for demo in published] == list(PUBLISHED)
     bloch = get_demo("bloch_equation")
-    assert demos[-1] is bloch
     assert bloch.article_title == "Bloch 方程：射频翻转、弛豫和自由感应衰减"
     assert bloch.article_url == ""
     assert bloch.heading == "Bloch equation"
+    epg = get_demo("epg_echo_train")
+    assert demos[-1] is epg
+    assert epg.article_title == "扩展相位图：受激回波、回波链和纵向存储"
+    assert epg.article_url == ""
+    assert epg.heading == "Extended phase graphs"
     encoding = get_demo("encoding_3d")
     assert encoding.topic == "kz phase encoding: a volume of kx–ky planes and a 3D FFT"
     assert not encoding.topic.startswith("This article")

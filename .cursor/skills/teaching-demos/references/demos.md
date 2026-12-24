@@ -122,4 +122,14 @@ bloch_equation
   article: Bloch 方程：射频翻转、弛豫和自由感应衰减
   url:
   docs: docs/bloch-equation.md
+
+epg_echo_train
+  topic: EPG states, a stimulated echo stored in Z, and CPMG trains at 180°, 120°, and 90°.
+  command: python scripts/run_epg_demo.py --seed 42
+  output: docs/demo_outputs/epg_echo_train
+  json: epg_echo_train.json
+  seed: 42
+  article: 扩展相位图：受激回波、回波链和纵向存储
+  url:
+  docs: docs/epg-echo-train.md
 ```
