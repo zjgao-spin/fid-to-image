@@ -235,9 +235,21 @@ def test_limits_are_stated_and_figures_are_named():
     assert "teaching values" in doc
     assert "0.382964" in doc
     assert "0.263070" in doc
+    assert "0.227084" in doc
+    assert "0.248210" in doc
+    assert "0.171152" in doc
+    assert "rises and then falls" in doc
     assert "0.875173" in doc
     assert "0.118442" in doc
     assert "64 water isochromats" in doc
+    f2 = inspect.getsource(mod.render_f2_stimulated)
+    assert "The stimulated echo follows T1" not in f2
+    assert "Z1 follows T1" in f2
+    assert "rises, then falls" in f2
+    f1 = inspect.getsource(mod.render_f1_diagram)
+    assert "spoiler cycle" in f1
+    assert "90° store" in f1
+    assert "90° recall" in f1
     assert f"# {HEADING}" in doc
     for name in (
         "render_f1_diagram",

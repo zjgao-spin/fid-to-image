@@ -741,10 +741,10 @@ def render_f1_diagram(path: Path, bundle: dict) -> None:
     fig, axes = plt.subplots(
         1,
         3,
-        figsize=(12.2, 6.4),
+        figsize=(12.6, 7.2),
         dpi=160,
         layout="constrained",
-        gridspec_kw={"width_ratios": [1.05, 1.0, 1.15]},
+        gridspec_kw={"width_ratios": [1.00, 0.98, 1.22]},
     )
 
     ax = axes[0]
@@ -806,29 +806,45 @@ def render_f1_diagram(path: Path, bundle: dict) -> None:
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.axis("off")
-    steps = (
-        (0.78, r"$F^+_0$", "90°", BLUE),
-        (0.64, r"$F^+_1$", "cycle", BLUE),
-        (0.50, r"$Z_1$", "90° store", GREEN),
-        (0.36, r"$Z_1$", "TM, T1", GREEN),
-        (0.22, r"$F^-_1$", "90° recall", RED),
-        (0.08, r"$F^-_0$", "echo", RED),
+    # Each arrow carries the operation that connects the two states.
+    # RF keeps the dephasing order. A spoiler changes the order. TM decays Z1.
+    states = (
+        (0.86, r"$Z_0$", PALE, MUTED),
+        (0.72, r"$F^+_0$", "#d9e4f2", BLUE),
+        (0.58, r"$F^+_1$", "#d9e4f2", BLUE),
+        (0.44, r"$Z_1$", "#dceadf", GREEN),
+        (0.30, r"$Z_1$", "#dceadf", GREEN),
+        (0.16, r"$F^-_1$", "#f3ddd4", RED),
+        (0.02, r"$F^+_0$ echo", "#f3ddd4", RED),
     )
-    for y, label, note, color in steps:
-        _box(ax, (0.12, y), 0.28, 0.10, label, PALE, color)
-        ax.text(0.46, y + 0.05, note, ha="left", va="center", fontsize=8, color=color)
-    for y0, y1 in ((0.78, 0.74), (0.64, 0.60), (0.50, 0.46), (0.36, 0.32), (0.22, 0.18)):
-        _arrow(ax, (0.26, y0), (0.26, y1), MUTED)
-    ax.text(
-        0.78,
-        0.50,
-        "During TM the stored\nZ1 decays with T1.\nTransverse F1 decays\nwith T2.",
-        ha="center",
-        va="center",
-        fontsize=8,
-        color=MUTED,
+    operations = (
+        "90°",
+        "spoiler cycle",
+        "90° store",
+        "TM, T1",
+        "90° recall",
+        "spoiler cycle",
     )
-    _title(ax, "受激回波通路", "A longitudinal store returns as an echo")
+    box_x = 0.06
+    box_w = 0.28
+    box_h = 0.09
+    arrow_x = box_x + 0.5 * box_w
+    for y, label, face, edge in states:
+        _box(ax, (box_x, y), box_w, box_h, label, face, edge)
+    for index, operation in enumerate(operations):
+        y_from = states[index][0]
+        y_to = states[index + 1][0] + box_h
+        _arrow(ax, (arrow_x, y_from), (arrow_x, y_to), MUTED)
+        ax.text(
+            box_x + box_w + 0.06,
+            0.5 * (y_from + y_to),
+            operation,
+            ha="left",
+            va="center",
+            fontsize=8,
+            color=INK,
+        )
+    _title(ax, "受激回波通路", "Each arrow is the operation between two states")
 
     _suptitle(fig, f"{TITLE_ZH}\nRF mixing, gradient shifts, and a stored pathway.", size=13)
     fig.savefig(path, dpi=160)
@@ -922,7 +938,11 @@ def render_f2_stimulated(path: Path, bundle: dict) -> None:
     ax.set_ylim(0.0, 0.58)
     ax.set_xlabel("Mixing time TM (ms)")
     ax.set_ylabel("Echo amplitude")
-    _title(ax, "自旋回波和受激回波", "The spin echo stays with 2τ. The stimulated echo follows T1.")
+    _title(
+        ax,
+        "自旋回波和受激回波",
+        "The spin echo stays with 2τ. The stimulated echo rises, then falls.",
+    )
     ax.legend(frameon=False, loc="upper right", ncol=2, borderaxespad=0.2)
     ax.text(
         0.02,
