@@ -26,6 +26,7 @@ python scripts/run_brain_kspace_artifacts_demo.py --seed 42
 python scripts/run_same_spins_demo.py --seed 42
 python scripts/run_bloch_equation_demo.py --seed 42
 python scripts/run_epg_demo.py --seed 42
+python scripts/run_steady_state_demo.py --seed 42
 ```
 
 One entry lists these demos and runs them. `list` prints each demo, its command, its output directory, and its teaching topic. `run` calls that demo's existing simulation with seed 42. An unknown name exits with status 2 and prints the known names. `--out` writes a check copy. Without `--out`, `run` writes the directories below.
@@ -306,6 +307,22 @@ A CPMG train of 16 echoes, ESP = 20 ms, with 180° refocusing matches exp(−t/T
 - F4 `epg_state_heatmap.png` — |F+_k| and |Z_k| of the 120° train
 
 The ensemble, the committed numbers, and the limits are in [docs/epg-echo-train.md](docs/epg-echo-train.md).
+
+## Steady state under repeated excitation
+
+The next demo uses pypulseq and MRzero-Core to repeat an ideally spoiled
+gradient echo. With the same 60° pulse, TR = 40 ms and 200 ms leave different
+amounts of longitudinal recovery. Both echo trains fall from the first echo
+and settle. A simulated 1° flip-angle sweep marks its maximum at 16° and 35°,
+respectively. Chinese labels identify RF pulses, TR, acquisition, recovery,
+and the curves to follow. A supported Chinese font is required (Microsoft
+YaHei on Windows, or `fonts-noto-cjk` on Ubuntu).
+
+Figures and `steady_state.json` are written to `docs/demo_outputs/steady_state/`.
+The teaching values, simulation assumptions, checked numbers, and Windows
+commands are in [docs/steady-state.md](docs/steady-state.md). This is a teaching
+simulation, not a clinical tool or scanner measurement. The article URL is
+empty until an article is published.
 
 ## References
 

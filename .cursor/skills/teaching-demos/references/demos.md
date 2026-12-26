@@ -132,4 +132,14 @@ epg_echo_train
   article: 扩展相位图：受激回波、回波链和纵向存储
   url:
   docs: docs/epg-echo-train.md
+
+steady_state
+  topic: Repeated spoiled gradient echoes, incomplete recovery, and the steady-state flip-angle optimum.
+  command: python scripts/run_steady_state_demo.py --seed 42
+  output: docs/demo_outputs/steady_state
+  json: steady_state.json
+  seed: 42
+  article: 稳态：重复激发后信号怎样稳定下来
+  url:
+  docs: docs/steady-state.md
 ```

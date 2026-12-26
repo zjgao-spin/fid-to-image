@@ -171,7 +171,11 @@ def test_committed_seed42_outputs(bundle, document):
     assert document["teaching"]["T2_s"] == 0.15
     assert "Teaching values" in document["teaching"]["T1_T2_note"]
     assert abs(document["stimulated_echo"]["spin_echo_epg"] - bundle["stimulated_epg"]["spin_echo_abs"]) < 1e-12
-    assert abs(document["cpmg"]["flip_180"]["max_abs_diff"] - bundle["cpmg_max_abs_diff"][180.0]) < 1e-12
+    # The stored error includes a float32 Bloch sum. Windows and Linux can
+    # differ by about one float32 ULP; retain the 5e-5 physics cap above.
+    assert document["cpmg"]["flip_180"]["max_abs_diff"] == pytest.approx(
+        bundle["cpmg_max_abs_diff"][180.0], rel=0, abs=1e-6
+    )
     assert document["cpmg"]["cpmg_180_t2_max_abs_diff"] < 1e-14
     for name in (
         "epg_diagram_states.png",
