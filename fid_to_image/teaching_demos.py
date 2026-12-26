@@ -248,6 +248,17 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "docs/demo_outputs/epg_echo_train",
         "fid_to_image.epg_echo_train",
     ),
+    _demo(
+        "steady_state",
+        "Repeated spoiled gradient echoes, incomplete recovery, and the steady-state flip-angle optimum.",
+        "稳态：重复激发后信号怎样稳定下来",
+        "",
+        "Steady state under repeated excitation",
+        "docs/steady-state.md",
+        "scripts/run_steady_state_demo.py",
+        "docs/demo_outputs/steady_state",
+        "fid_to_image.steady_state",
+    ),
 )
 
 

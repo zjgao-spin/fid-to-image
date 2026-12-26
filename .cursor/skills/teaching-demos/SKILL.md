@@ -92,3 +92,8 @@ Figures and one JSON file per demo are under `docs/demo_outputs/<demo>/`. The li
 11. `same_spins` — 同一组自旋：从频谱、投影到图像 — https://zhuanlan.zhihu.com/p/2116961187325859253
 12. `bloch_equation` — Bloch 方程：射频翻转、弛豫和自由感应衰减
 13. `epg_echo_train` — 扩展相位图：受激回波、回波链和纵向存储
+14. `steady_state` — 稳态：重复激发后信号怎样稳定下来
+
+The steady-state figures require a Chinese font. Microsoft YaHei works on
+Windows; install `fonts-noto-cjk` on Ubuntu. This demo fails with an actionable
+message if no supported CJK font is found, instead of dropping Chinese labels.
