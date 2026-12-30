@@ -27,6 +27,7 @@ python scripts/run_same_spins_demo.py --seed 42
 python scripts/run_bloch_equation_demo.py --seed 42
 python scripts/run_epg_demo.py --seed 42
 python scripts/run_steady_state_demo.py --seed 42
+python scripts/run_spin_echo_t2_t2star_demo.py --seed 42
 ```
 
 One entry lists these demos and runs them. `list` prints each demo, its command, its output directory, and its teaching topic. `run` calls that demo's existing simulation with seed 42. An unknown name exits with status 2 and prints the known names. `--out` writes a check copy. Without `--out`, `run` writes the directories below.
@@ -323,6 +324,21 @@ The teaching values, simulation assumptions, checked numbers, and Windows
 commands are in [docs/steady-state.md](docs/steady-state.md). This is a teaching
 simulation, not a clinical tool or scanner measurement. The article URL is
 empty until an article is published.
+
+## Spin echoes and gradient echoes: T2 and T2*
+
+The same weighted isochromats are acquired with a gradient echo and a spin
+echo. Turning on a static Lorentzian frequency spread makes the gradient-echo
+envelope follow T2*, while an ideal 180° refocuses the reversible phase spread
+at TE. Without that spread both echo amplitudes follow T2. Three Chinese-labeled
+figures show the sequence and magnetization on one timeline, the phase vectors,
+and independent acquisitions at several TEs. Finite-ensemble and continuous
+distribution checks accompany the figures in JSON.
+
+Figures and `spin_echo_t2_t2star.json` are in
+`docs/demo_outputs/spin_echo_t2_t2star/`. See
+[the demo notes](docs/spin-echo-t2-t2star.md) for reproduction, checked numbers
+and teaching limits. This is a teaching simulation, not a scanner measurement.
 
 ## References
 

@@ -159,4 +159,14 @@ steady_state
   article: 稳态：重复激发后信号怎样稳定下来
   url:
   docs: docs/steady-state.md
+
+spin_echo_t2_t2star
+  topic: Static frequency dispersion, phase refocusing, and T2 versus T2* echo envelopes.
+  command: python scripts/run_spin_echo_t2_t2star_demo.py --seed 42
+  output: docs/demo_outputs/spin_echo_t2_t2star
+  json: spin_echo_t2_t2star.json
+  seed: 42
+  article: 自旋回波和梯度回波：T2 和 T2*
+  url:
+  docs: docs/spin-echo-t2-t2star.md
 ```
