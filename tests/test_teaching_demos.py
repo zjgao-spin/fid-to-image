@@ -43,7 +43,7 @@ def _demo_scripts() -> set[str]:
 def test_catalog_covers_every_demo_script():
     demos = list_demos()
     names = [demo.name for demo in demos]
-    assert len(names) == len(set(names)) == 14
+    assert len(names) == len(set(names)) == 15
     assert {demo.script for demo in demos} == _demo_scripts()
     for demo in demos:
         assert (ROOT / demo.script).is_file()
@@ -139,15 +139,20 @@ def test_catalog_uses_published_titles_urls_and_order():
     assert bloch.article_url == ""
     assert bloch.heading == "Bloch equation"
     epg = get_demo("epg_echo_train")
-    assert demos[-2] is epg
+    assert demos[-3] is epg
     assert epg.article_title == "扩展相位图：受激回波、回波链和纵向存储"
     assert epg.article_url == ""
     assert epg.heading == "Extended phase graphs"
     steady = get_demo("steady_state")
-    assert demos[-1] is steady
+    assert demos[-2] is steady
     assert steady.article_title == "稳态：重复激发后信号怎样稳定下来"
     assert steady.article_url == ""
     assert steady.heading == "Steady state under repeated excitation"
+    echo = get_demo("spin_echo_t2_t2star")
+    assert demos[-1] is echo
+    assert echo.article_title == "自旋回波和梯度回波：T2 和 T2*"
+    assert echo.article_url == ""
+    assert echo.heading == "Spin echoes and gradient echoes: T2 and T2*"
     encoding = get_demo("encoding_3d")
     assert encoding.topic == "kz phase encoding: a volume of kx–ky planes and a 3D FFT"
     assert not encoding.topic.startswith("This article")

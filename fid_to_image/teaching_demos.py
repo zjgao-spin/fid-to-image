@@ -259,6 +259,17 @@ TEACHING_DEMOS: tuple[TeachingDemo, ...] = (
         "docs/demo_outputs/steady_state",
         "fid_to_image.steady_state",
     ),
+    _demo(
+        "spin_echo_t2_t2star",
+        "Static frequency dispersion, phase refocusing, and T2 versus T2* echo envelopes.",
+        "自旋回波和梯度回波：T2 和 T2*",
+        "",
+        "Spin echoes and gradient echoes: T2 and T2*",
+        "docs/spin-echo-t2-t2star.md",
+        "scripts/run_spin_echo_t2_t2star_demo.py",
+        "docs/demo_outputs/spin_echo_t2_t2star",
+        "fid_to_image.spin_echo_t2_t2star",
+    ),
 )
 
 
